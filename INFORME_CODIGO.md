@@ -58,39 +58,38 @@ Para pintar una posición `p`, el programa escribe el color en `0F00 + p`. La ru
 
 ### Cuerpo de la serpiente
 
-`BodyStorage` reserva 256 palabras desde `01AA` hasta `02A9`. El arreglo se organiza de **cola a cabeza**:
+El cuerpo se guarda de cola a cabeza en `BodyStorage`, un bloque de 256 palabras que empieza en `01B0`. `BodyBase` apunta al primer elemento y `HeadPosition` guarda aparte la posicion de la cabeza:
 
 ```text
-BodyStorage[0]              = cola
-BodyStorage[1..Length - 2]  = segmentos intermedios
-BodyStorage[Length - 1]     = cabeza
-HeadPosition                = misma posición que BodyStorage[Length - 1]
+BodyStorage[0] = cola
+BodyStorage[1..Length-2] = segmentos intermedios
+BodyStorage[Length-1] = cabeza
+HeadPosition = BodyStorage[Length-1]
 ```
 
-Se reserva espacio para 256 segmentos porque ese es el máximo de celdas que puede ocupar la serpiente. Aunque inicialmente solo usa tres, así puede crecer sin recolocar datos.
+Al moverse sin comer, el programa desplaza los segmentos una posicion hacia la cola y escribe la nueva cabeza al final. El arreglo admite hasta 256 segmentos.
 
 ### Secuencia de alimento
 
-`FoodSequence`, en `02AA..03A9`, también ocupa 256 palabras. Es una permutación determinista de todas las posiciones del tablero; no genera números aleatorios. `FoodIndex` elige el candidato actual y `PlaceFood` avanza por la secuencia hasta encontrar una celda libre.
+`FoodSequence` ocupa 256 palabras desde `02B0` y contiene cada posicion del tablero una vez. `FoodIndex` elige el candidato; `PlaceFood` avanza por la lista circular hasta encontrar una celda que no este ocupada. Los primeros valores son `122`, `105` y `106`.
 
-Sus primeros valores son `122`, `105` y `106`. De este modo, el primer alimento aparece delante de la cabeza y los siguientes resultados son reproducibles, algo útil para probar el programa.
+La comida se pinta automáticamente al comenzar y, después de comer, `MoveAfterEating` llama a `PlaceFood` para colocar la siguiente. No se necesita un comando para generar comida.
 
-## 4. Flujo general del programa (`Main`, líneas 20–46)
+## 4. Flujo general del programa (`Main`)
 
 `ORG 000` indica que el programa empieza en la dirección de memoria cero. `Main` realiza la preparación inicial:
 
 1. Llama a `ClearDisplay` para dejar las 256 celdas negras.
-2. Carga la longitud inicial (`3`) en `Length`.
-3. Establece `CurrentDirection` en derecha (`4`).
-4. Inicializa `Score`, `GameState` y `FoodIndex` en cero.
-5. Llama a `InitializeSnake`, que registra y pinta los tres segmentos iniciales.
-6. Llama a `PlaceFood`, que ubica y pinta el alimento inicial.
-7. Muestra el puntaje inicial (`0`).
+2. Carga la longitud inicial (`3`) en `Length` y establece `CurrentDirection` en derecha (`4`).
+3. Inicializa `Score`, `GameState` y `FoodIndex` en cero.
+4. Llama a `InitializeSnake`, que registra y pinta los tres segmentos iniciales.
+5. Llama a `PlaceFood`, que ubica y pinta la comida inicial automáticamente.
+6. Muestra el puntaje inicial (`0`).
 
-Después entra en `TurnStart`, el bucle principal. Cada turno sigue este orden:
+Después entra en `TurnStart`, el bucle principal. `ReadCommand` espera comandos: `1` arriba, `2` abajo, `3` izquierda y `4` derecha cambian la dirección; no mueven el cuerpo. El comando `5` avanza una casilla en la dirección actual. Cada avance sigue este orden:
 
 ```text
-leer dirección válida
+esperar comandos hasta recibir 5
         ↓
 calcular la siguiente cabeza y comprobar pared/alimento
         ↓
@@ -105,7 +104,7 @@ volver a iniciar otro turno
 
 Una colisión no vuelve al bucle: las rutinas de detección saltan a `FinishGame`, muestran el motivo y el puntaje final, y ejecutan `Halt`.
 
-## 5. Rutina `ClearDisplay` (líneas 48–66)
+## 5. Rutina `ClearDisplay`
 
 Su responsabilidad es borrar todo el tablero.
 
@@ -117,7 +116,7 @@ Su responsabilidad es borrar todo el tablero.
 
 Es el patrón de recorrido secuencial más básico del programa: **puntero + contador**.
 
-## 6. Rutina `InitializeSnake` (líneas 68–106)
+## 6. Rutina `InitializeSnake`
 
 Primero guarda los valores iniciales `119`, `120` y `121` en las tres primeras posiciones de `BodyStorage`.
 
@@ -128,13 +127,13 @@ BodyStorage[2] = InitialHead   = 121
 HeadPosition   = 121
 ```
 
-`BodyWritePointer` actúa como índice indirecto: guarda la dirección del siguiente espacio del arreglo. `StoreI BodyWritePointer` escribe la posición del segmento en esa dirección.
+`BodyWritePointer` guarda la direccion del espacio que se escribe. `StoreI BodyWritePointer` almacena cada posicion indirectamente.
 
-Después pinta los segmentos. `DrawReadPointer` empieza al comienzo del cuerpo y `DrawCount` en `Length`. El bucle lee cada posición mediante `LoadI DrawReadPointer`, la deja en `DrawPosition`, selecciona `SnakeColor` y llama a `DrawCell`.
+Despues pinta los segmentos. `DrawReadPointer` empieza en `BodyBase` y `DrawCount` en `Length`. El bucle lee cada posicion mediante `LoadI DrawReadPointer`, la deja en `DrawPosition`, selecciona `SnakeColor` y llama a `DrawCell`.
 
 Separar el guardado de los datos y el pintado permite que la lógica de pantalla no dependa del arreglo concreto que se esté dibujando.
 
-## 7. Rutina `DrawCell` (líneas 108–115)
+## 7. Rutina `DrawCell`
 
 Es una rutina pequeña pero reutilizada en varias partes:
 
@@ -149,9 +148,9 @@ No conoce si dibuja comida, cabeza, cuerpo o fondo. Sus dos parámetros implíci
 - al dibujar una cabeza, recibe la nueva posición y color verde;
 - al colocar alimento, recibe la posición elegida y color rojo.
 
-## 8. Lectura y validación de dirección (`ReadValidDirection`, líneas 117–180)
+## 8. Lectura y validación de comandos (`ReadCommand`)
 
-El usuario escribe una dirección por turno:
+El usuario puede escribir uno de estos comandos:
 
 | Entrada | Dirección |
 |---:|---|
@@ -159,10 +158,13 @@ El usuario escribe una dirección por turno:
 | 2 | Abajo |
 | 3 | Izquierda |
 | 4 | Derecha |
+| 5 | Avanzar una casilla en la dirección actual |
 
-### Validación de rango
+Los comandos `1`–`4` solo cambian `CurrentDirection`; `AcceptDirection` vuelve a `TurnStart` para esperar otro comando, sin llamar a las rutinas de movimiento. El `5` retorna desde `ReadCommand` y permite que el flujo calcule y realice exactamente un avance. Así se elimina el movimiento automático.
 
-Las etiquetas `TestDirectionDown`, `TestDirectionLeft` y `TestDirectionRight` encadenan comparaciones. Cada bloque resta uno de los valores admitidos a `RequestedDirection`.
+### Validación de comandos
+
+Las etiquetas `TestDirectionDown`, `TestDirectionLeft` y `TestDirectionRight` encadenan comparaciones. Si no coincide con ninguna dirección, `TestAdvance` comprueba si el comando es `5`; cualquier otro valor se rechaza y se vuelve a pedir entrada.
 
 Por ejemplo, al comparar contra arriba:
 
@@ -170,7 +172,7 @@ Por ejemplo, al comparar contra arriba:
 RequestedDirection - DirectionUp == 0
 ```
 
-Si da cero, `SkipCond 400` evita el salto a la siguiente prueba y lleva la ejecución a `DirectionIsValid`. Si no coincide, prueba el siguiente código. Si no coincide con ninguno, salta a `RequestDirection` y vuelve a pedir entrada.
+Si da cero, `SkipCond 400` evita el salto a la siguiente prueba y lleva la ejecución a `DirectionIsValid`. Si no coincide, prueba el siguiente código.
 
 ### Bloqueo de giro de 180°
 
@@ -183,9 +185,9 @@ arriba ↔ abajo
 izquierda ↔ derecha
 ```
 
-Después `CompareWithOpposite` rechaza la petición si es igual a `OppositeDirection`; en ese caso vuelve a `RequestDirection`. De lo contrario, `AcceptDirection` copia la solicitud a `CurrentDirection` y retorna.
+Después `CompareWithOpposite` rechaza la petición si es igual a `OppositeDirection`; en ese caso vuelve a `RequestDirection`. De lo contrario, `AcceptDirection` copia la solicitud a `CurrentDirection` y vuelve a esperar un comando, sin mover la cabeza.
 
-## 9. Cálculo de la siguiente cabeza (`CalculateNextHead`, líneas 182–260)
+## 9. Cálculo de la siguiente cabeza (`CalculateNextHead`)
 
 Esta rutina produce dos resultados:
 
@@ -205,7 +207,7 @@ mientras PositionRemainder - 16 no sea negativo:
 HeadColumn = PositionRemainder
 ```
 
-Esto equivale a `HeadRow = HeadPosition / 16` y `HeadColumn = HeadPosition % 16`. `SkipCond 000` controla el momento en que una nueva resta haría el valor negativo.
+Esto equivale a `HeadRow = HeadPosition / 16` y `HeadColumn = HeadPosition % 16`. `SkipCond 000` controla el momento en que una nueva resta haria el valor negativo.
 
 ### Aplicar la dirección y controlar paredes
 
@@ -220,26 +222,30 @@ La posición se actualiza según la dirección:
 
 Antes de efectuar cada movimiento se comprueba el borde correspondiente. Si se intenta cruzarlo, el control pasa a `WallCollision` y no se modifica el cuerpo.
 
+Para un efecto tipo Pac-Man, cambia los cuatro saltos a `WallCollision` en `CalculateNextHead` para asignar la posicion equivalente del lado opuesto: arriba `240 + HeadColumn`, abajo `HeadColumn`, izquierda `fila * 16 + 15` y derecha `fila * 16`. Cambiar solo `WallCollision` no sirve porque la posicion invalida se evita antes de llegar ahi.
+
 ### Saber si se comió
 
 `CheckFood` compara `NewHeadPosition` con `FoodPosition`. Si la resta es cero, almacena `1` en `AteFood`; de lo contrario, almacena `0`. Esta bandera decide las reglas de colisión y el tipo de movimiento posterior.
 
-## 10. Colisión con el propio cuerpo (`CheckSelfCollision`, líneas 262–293)
+## 10. Colisión con el propio cuerpo (`CheckSelfCollision`)
 
 La rutina compara la futura cabeza (`NewHeadPosition`) con los segmentos actualmente almacenados.
 
-Hay un detalle correcto e importante de las reglas de Snake:
+Hay un detalle importante de las reglas de Snake:
 
-- **Si come**, la cola no se mueve. Por ello se compara contra todos los segmentos, incluido `BodyStorage[0]`.
-- **Si no come**, la cola se elimina antes de que la nueva cabeza quede visible. Por ello se empieza a comparar en `BodyStorage[1]` y se permite entrar en la antigua celda de la cola.
+- **Si come**, la cola no se mueve. Por ello se compara contra todos los segmentos desde `BodyStorage[0]`.
+- **Si no come**, la cola se elimina durante el movimiento. Por ello la busqueda empieza en `BodyStorage[1]` y permite entrar en la antigua celda de la cola.
 
-El bloque de líneas 269–277 implementa exactamente esa excepción. Cuando `AteFood` vale cero, adelanta `ScanPointer` una posición y resta uno a `ScanCount`. Después, el bucle lee cada segmento con `LoadI ScanPointer`, lo compara y:
+El bloque inicial implementa esa excepcion: cuando `AteFood` vale cero, adelanta `ScanPointer` una palabra y resta uno a `ScanCount`. El bucle lee y compara cada segmento con la futura cabeza:
 
 - salta a `SelfCollision` si coincide;
 - avanza al siguiente segmento si no coincide;
 - retorna si agotó los segmentos sin coincidencias.
 
-## 11. Movimiento sin comida (`MoveWithoutFood`, líneas 295–338)
+El salto a `SelfCollision` es la respuesta fatal actual. Para que el choque no termine la partida, se debe reemplazar por la conducta deseada (por ejemplo, rebotar) y mantener coherentes `NewHeadPosition`, `HeadPosition` y `BodyStorage`; quitar solo el salto podria dejar la cabeza dentro del cuerpo.
+
+## 11. Movimiento sin comida (`MoveWithoutFood`)
 
 El tamaño de la serpiente no cambia. Conceptualmente transforma esto:
 
@@ -247,45 +253,41 @@ El tamaño de la serpiente no cambia. Conceptualmente transforma esto:
 [cola, s1, s2, ..., cabeza] → [s1, s2, ..., cabeza, nuevaCabeza]
 ```
 
-Como el arreglo conserva la misma longitud, en realidad sobrescribe desde el principio:
+El arreglo no es circular: cada segmento se copia una posicion hacia la cola.
 
-1. Lee `BodyStorage[0]`, la cola, y la dibuja con el color de fondo para borrarla de la pantalla.
-2. Inicializa `ShiftSource` en `BodyBase + 1` y `ShiftDestination` en `BodyBase`.
-3. Copia `Length - 1` elementos de la fuente al destino. Así, el antiguo segundo segmento pasa a ser cola, el tercero pasa a ser el segundo, etc.
-4. Calcula la última celda como `BodyBase + Length - 1`.
-5. Escribe allí `NewHeadPosition` y la guarda también en `HeadPosition`.
-6. Dibuja esa nueva cabeza en verde.
+1. Borra `BodyStorage[0]` de la pantalla.
+2. `ShiftSource` empieza en `BodyBase + 1`; `ShiftDestination` empieza en `BodyBase`.
+3. `ShiftBodyLoop` copia `Length - 1` segmentos hacia el inicio del arreglo.
+4. `WriteMovedHead` escribe y dibuja `NewHeadPosition` en la ultima posicion.
 
-El desplazamiento se hace de izquierda a derecha porque la fuente siempre está una posición por delante del destino; así, ningún valor necesario se pierde antes de ser leído.
+El orden de copia es de izquierda a derecha: primero se lee el segmento anterior y luego se sobrescribe su posicion previa.
 
-## 12. Movimiento al comer (`MoveAfterEating`, líneas 340–375)
+## 12. Movimiento al comer (`MoveAfterEating`)
 
 Cuando la cabeza alcanza alimento, la cola permanece donde está y la longitud aumenta una unidad.
 
-1. Calcula `BodyBase + Length`, que es el primer espacio libre justo después de la cabeza antigua.
-2. Guarda allí `NewHeadPosition`.
-3. Actualiza `HeadPosition` y dibuja la nueva cabeza.
-4. Incrementa `Length` y `Score`.
-5. Muestra el nuevo puntaje mediante `Output`.
-6. Comprueba si `Length = BoardCells`.
+1. Guarda `NewHeadPosition` en `BodyStorage[Length]`, sin mover la cola.
+2. Incrementa `Length` y `Score`.
+3. Muestra el nuevo puntaje mediante `Output`.
+4. Comprueba si `Length = BoardCells`.
    - Si sí, no queda celda libre: salta a `BoardCompleted`.
-   - Si no, avanza `FoodIndex` y llama a `PlaceFood`.
+   - Si no, avanza `FoodIndex` y llama automaticamente a `PlaceFood`.
 
-El índice se incrementa antes de buscar la siguiente comida para no repetir el alimento que acaba de ser comido. Si llega a 256, vuelve a cero y sigue la secuencia de forma circular.
+El indice se incrementa antes de buscar otra comida. Si llega a 256 (`BoardCells`), vuelve a cero.
 
-## 13. Colocación del alimento (`PlaceFood`, líneas 377–420)
+## 13. Colocación del alimento (`PlaceFood`)
 
 La rutina garantiza que el alimento nunca se coloque sobre la serpiente.
 
-1. Calcula la dirección `FoodSequenceBase + FoodIndex`.
-2. Lee indirectamente esa palabra y la guarda como `FoodPosition`.
-3. Recorre los `Length` segmentos del cuerpo.
-4. Si algún segmento coincide con el candidato, incrementa `FoodIndex` y prueba el siguiente candidato de la secuencia.
-5. Si termina el recorrido sin coincidencias, copia `FoodPosition` a `DrawPosition`, selecciona `FoodColor` y llama a `DrawCell`.
+1. Lee el valor de `FoodSequenceBase + FoodIndex` con acceso indirecto.
+2. Recorre las `Length` posiciones de `BodyStorage`.
+3. Si algún segmento coincide con el candidato, incrementa `FoodIndex` y prueba el siguiente.
+4. La lista contiene las 256 posiciones; cuando `FoodIndex` alcanza 256, vuelve a cero.
+5. Al encontrar una libre, copia `FoodPosition` a `DrawPosition`, selecciona `FoodColor` y llama a `DrawCell`.
 
-El recorrido es circular: al alcanzar el final de las 256 entradas, `FoodIndex` se reinicia a cero. Como la secuencia contiene todas las celdas y la partida solo intenta colocar comida si aún queda al menos una libre, siempre encontrará una posición válida.
+Se ejecuta al empezar la partida y automaticamente despues de comer. Para limitar la comida a numeros primos, hay que comprobar la primalidad de cada candidato en esta rutina; tambien se debe detectar que no haya candidatos primos libres para evitar un ciclo infinito.
 
-## 14. Final de la partida (`WallCollision`, `SelfCollision`, `BoardCompleted` y `FinishGame`, líneas 422–435)
+## 14. Final de la partida (`WallCollision`, `SelfCollision`, `BoardCompleted` y `FinishGame`)
 
 Las tres condiciones terminales usan `GameState` como código de salida:
 
@@ -304,18 +306,18 @@ Score
 
 Finalmente `Halt` detiene el simulador. Antes de esas dos salidas, el programa ya emitió una salida de puntaje inicial y una por cada alimento comido. Por eso los **dos últimos valores** siempre son la razón de fin y el puntaje definitivo.
 
-## 15. Constantes y variables (líneas 437–487)
+## 15. Constantes y variables
 
-Las líneas 438–458 declaran valores que no cambian durante la ejecución.
+Las constantes declaran valores que no cambian durante la ejecución.
 
 | Grupo | Nombres | Finalidad |
 |---|---|---|
 | Números base | `Zero`, `One`, `Two`, `Three`, `Sixteen`, `Fifteen`, `BoardCells` | Evitan literales repetidos y permiten cálculos. |
-| Dirección | `DirectionUp`, `DirectionDown`, `DirectionLeft`, `DirectionRight` | Códigos de entrada 1–4. |
+| Dirección y avance | `DirectionUp`, `DirectionDown`, `DirectionLeft`, `DirectionRight`, `AdvanceCommand` | Códigos 1–4 para cambiar rumbo y 5 para avanzar. |
 | Estado inicial | `InitialLength`, `InitialTail`, `InitialMiddle`, `InitialHead` | Describen el estado de partida. |
 | Colores y bases | `BackgroundColor`, `SnakeColor`, `FoodColor`, `DisplayBase`, `BodyBase`, `FoodSequenceBase` | Configuran pantalla y zonas de memoria. |
 
-Las líneas 460–487 son variables modificables. Su función puede agruparse así:
+Las demás etiquetas son variables modificables. Su función puede agruparse así:
 
 | Grupo | Variables | Finalidad |
 |---|---|---|
@@ -329,53 +331,52 @@ En ensamblador no existen variables locales automáticas. Estas variables tempor
 
 ## 16. Los dos arreglos grandes
 
-### `BodyStorage` (líneas 489–745)
+### `BodyStorage` (`BodyBase = 01B0`)
 
-Son 256 declaraciones `DEC 0`. Al iniciar no contienen segmentos reales; solo reservan el bloque de memoria. `InitializeSnake`, `MoveWithoutFood` y `MoveAfterEating` escriben las posiciones efectivas según avanza la partida.
+Son 256 palabras declaradas como `DEC 0`. En cada turno solo las primeras `Length` posiciones contienen el cuerpo. `MoveWithoutFood` desplaza esos valores y `MoveAfterEating` añade uno al final.
 
-No hay que interpretar cada cero como una parte de la serpiente: solo las posiciones desde `0` hasta `Length - 1` son válidas en cada instante.
+### `FoodSequence` (256 valores)
 
-### `FoodSequence` (líneas 747–1004)
-
-Contiene las 256 posiciones del tablero una vez cada una. Es una lista de datos, no un segundo algoritmo. La elección se hizo para que los primeros alimentos sean previsibles:
+Contiene cada posicion del tablero una vez. Los primeros valores actuales son:
 
 ```text
-índice 0 → 122  (primer alimento)
-índice 1 → 105  (segundo candidato)
-índice 2 → 106  (tercer candidato)
+índice 0 → 122 (fila 7, columna 10; primer alimento)
+índice 1 → 105 (fila 6, columna 9; siguiente candidato)
+índice 2 → 106
 ```
 
-Después aparecen las demás celdas. Si alguna está ocupada, `PlaceFood` no la usa y sigue con la siguiente. Esta estrategia sustituye un generador aleatorio y hace que las pruebas sean repetibles.
+`py -3 scripts\generar_comida.py` crea `scripts\comida.txt` con 256 instrucciones `DEC`, listas para reemplazar el bloque actual. `py -3 scripts\generar_numeros.py` genera solo 50 instrucciones; no reemplaza directamente esta tabla porque el programa avanza `FoodIndex` hasta 256.
 
 ## 17. Ejemplo de un turno inicial
 
-Si, al comenzar, la persona introduce `4` (derecha):
+Al comenzar, `CurrentDirection` ya es derecha. Si se introduce `5`:
 
-1. `ReadValidDirection` acepta `4`; no es el opuesto de la dirección actual.
-2. `CalculateNextHead` calcula fila 7, columna 9 y propone la posición `121 + 1 = 122`.
-3. `CheckFood` detecta que `122 = FoodPosition`; deja `AteFood = 1`.
-4. `CheckSelfCollision` revisa los tres segmentos, porque al comer la cola no se liberará, y no hay choque.
-5. `MoveAfterEating` añade `122` después de `121`, cambia `Length` de 3 a 4 y `Score` de 0 a 1.
-6. `FoodIndex` pasa de 0 a 1; `PlaceFood` consulta la celda 105, que está libre, y la pinta de rojo.
-7. El flujo vuelve a `TurnStart` y espera otra dirección.
+1. `ReadCommand` reconoce `5` como avance y retorna.
+2. `CalculateNextHead` calcula la posición 122, una casilla a la derecha.
+3. `CheckFood` detecta que la comida está en la posición 122.
+4. `MoveAfterEating` agrega la cabeza, incrementa longitud y puntaje, y llama a `PlaceFood`.
+5. `PlaceFood` escoge la siguiente celda libre; no se presiona una tecla para generarla.
+6. El programa vuelve a esperar un comando. Para cambiar el rumbo se introduce `1`–`4`; para volver a avanzar se introduce `5`.
 
 ## 18. Cómo ejecutar y observar el programa
 
 1. Abrir `Snake.mas` en [MARIE.js](https://marie.js.org/).
 2. Ensamblar y ejecutar.
 3. Abrir la pestaña **Display** para observar el tablero.
-4. Al pedirse una entrada, escribir `1`, `2`, `3` o `4` y confirmar.
-5. Consultar las salidas numéricas para ver el puntaje y, al final, el estado de cierre.
+4. Al pedirse una entrada, escribir `1` (arriba), `2` (abajo), `3` (izquierda) o `4` (derecha) para cambiar el rumbo; escribir `5` para avanzar una casilla.
+5. La comida aparece automáticamente al iniciar y se reemplaza automáticamente al comerla. No se introduce ningún comando para la comida.
+6. Consultar las salidas numéricas para ver el puntaje y, al final, el estado de cierre. Las secuencias de pruebas manuales y sus resultados esperados están en `README.md`.
 
-`README.md` incluye secuencias manuales para verificar entradas inválidas, crecimiento, choque con paredes, choque propio, giro de 180° y la regla especial de entrar en la celda de cola que se libera.
+`README.md` incluye secuencias manuales para verificar comandos inválidos, cambio de dirección, avance manual, crecimiento y colocación automática de comida, y choque con paredes.
 
 ## 19. Idea central del diseño
 
 El programa resuelve Snake con cuatro ideas simples y consistentes:
 
-1. Cada coordenada del tablero se reduce a un único número de 0 a 255.
-2. El cuerpo se guarda ordenado de cola a cabeza en un arreglo de memoria.
-3. El movimiento sin comida desplaza ese arreglo; comer añade una nueva cabeza sin mover la cola.
-4. La pantalla es otro bloque de memoria y se actualiza escribiendo un color en `0F00 + posición`.
+1. Cada coordenada del tablero se reduce a un unico numero de 0 a 255.
+2. El cuerpo se guarda de cola a cabeza en `BodyStorage`; el movimiento normal desplaza el arreglo.
+3. El usuario cambia el rumbo con `1`–`4` y avanza una casilla con `5`; no hay movimiento automatico.
+4. Al comer, la serpiente crece y la siguiente comida se coloca automaticamente.
+5. La pantalla es otro bloque de memoria y se actualiza escribiendo un color en `0F00 + posicion`.
 
 Ese diseño evita estructuras complejas que MARIE no posee y permite implementar todas las reglas esenciales del juego solo con comparaciones, sumas, restas, saltos y acceso indirecto a memoria.

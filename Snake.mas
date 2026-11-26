@@ -6,23 +6,32 @@
 / Una posicion es fila*16 + columna, con filas y columnas entre 0 y 15.
 / 
 / REPRESENTACION EN MEMORIA:
-/   El cuerpo es un buffer circular de 256 celdas en 0E00..0EFF (BodyBase).
-/   No se declara en el programa: es memoria libre antes del display.
-/   TailIndex y HeadIndex (0..255) indican la cola y la cabeza; al pasar
-/   de 255 vuelven a 0. El cuerpo ocupa Length celdas desde TailIndex.
-/   HeadPosition es siempre el valor guardado en BodyBase + HeadIndex.
+/   BodyStorage[0..Length-1] contiene las posiciones de cola a cabeza.
+/   HeadPosition es siempre BodyStorage[Length-1].
 /   CurrentDirection: 1 arriba, 2 abajo, 3 izquierda, 4 derecha.
+/   1..4 solo cambian la direccion; 5 avanza una casilla.
 /   FoodPosition, Score y GameState guardan el alimento, puntaje y final.
 /   GameState: 1 pared, 2 cuerpo, 3 tablero completo.
+/   BodyStorage: 01B0..02AF; FoodSequence: 02B0..03AF.
 / El flujo de salida es: puntaje inicial, puntaje tras cada comida,
 / y al final GameState seguido del puntaje final. Halt identifica el fin.
 / 
 / Estado inicial: longitud 3 en (7,7), (7,8), (7,9), dirigida a la
-/ derecha; el primer alimento es el primer valor de FoodSequence.
+/ derecha; el primer alimento esta en (7,10), posicion 122.
+/
+/ GUIA RAPIDA PARA CAMBIOS:
+/   Controles             -> ReadCommand / TestDirection... / AcceptDirection.
+/   Movimiento de cabeza -> CalculateNextHead y las rutinas Move...
+/   Bordes tipo Pac-Man  -> cuatro saltos a WallCollision en CalculateNextHead.
+/   Choque con el cuerpo -> CheckSelfCollision y SelfCollision.
+/   Comida en primos     -> PlaceFood y FoodSequence.
+/   Tamano del tablero   -> Sixteen, Fifteen, BoardCells y las bases de memoria.
 
 ORG 000
 
 Main,               JnS ClearDisplay
+/ INICIO: para cambiar la serpiente inicial, coordina Length y los tres
+/ valores InitialTail, InitialMiddle e InitialHead.
                     Load InitialLength
                     Store Length
                     Load DirectionRight
@@ -32,11 +41,13 @@ Main,               JnS ClearDisplay
                     Store GameState
                     Store FoodIndex
                     JnS InitializeSnake
+/ Primera comida al iniciar; PlaceFood se llama otra vez despues de comer.
                     JnS PlaceFood
                     Load Score
                     Output
 
-TurnStart,          JnS ReadValidDirection
+/ BUCLE: 1..4 cambian el rumbo y vuelven aqui; 5 retorna y mueve una casilla.
+TurnStart,          JnS ReadCommand
                     JnS CalculateNextHead
                     JnS CheckSelfCollision
                     Load AteFood
@@ -48,7 +59,8 @@ TurnStart,          JnS ReadValidDirection
 GrowAfterEating,    JnS MoveAfterEating
                     Jump TurnStart
 
-/ Borra los 256 pixeles del display.
+/ Limpia las 256 celdas del display. Si cambia el tamano, revisa BoardCells
+/ y las direcciones de pantalla en DisplayBase.
 ClearDisplay,       HEX 0000
                     Load DisplayBase
                     Store ClearPointer
@@ -68,12 +80,9 @@ ClearOnePixel,      Load BackgroundColor
                     Store ClearCount
                     Jump ClearDisplayLoop
 
-/ Guarda los tres segmentos iniciales y los pinta.
+/ Guarda y dibuja el cuerpo inicial en orden de cola a cabeza.
+/ CAMBIO: si cambias la longitud inicial, adapta tambien estas tres escrituras.
 InitializeSnake,    HEX 0000
-                    Load Zero
-                    Store TailIndex
-                    Load Two
-                    Store HeadIndex
                     Load BodyBase
                     Store BodyWritePointer
                     Load InitialTail
@@ -112,7 +121,8 @@ DrawInitialSegment, LoadI DrawReadPointer
                     Store DrawCount
                     Jump DrawInitialLoop
 
-/ Pinta DrawColor en la celda DrawPosition.
+/ Rutina de dibujo compartida: recibe posicion en DrawPosition y color en
+/ DrawColor. Los colores se configuran en las constantes de abajo.
 DrawCell,           HEX 0000
                     Load DisplayBase
                     Add DrawPosition
@@ -121,9 +131,11 @@ DrawCell,           HEX 0000
                     StoreI DisplayPointer
                     JumpI DrawCell
 
-/ Lee hasta obtener 1, 2, 3 o 4. Si la longitud supera uno,
+/ Lee comandos: 1 arriba, 2 abajo, 3 izquierda, 4 derecha y 5 avanzar.
+/ Los comandos 1..4 solo cambian rumbo. Si la longitud supera uno,
 / tambien rechaza la direccion opuesta a la actual.
-ReadValidDirection, HEX 0000
+/ CAMBIO: para agregar comandos, extiende estas comparaciones.
+ReadCommand,        HEX 0000
 RequestDirection,   Input
                     Store RequestedDirection
                     Load RequestedDirection
@@ -144,9 +156,15 @@ TestDirectionLeft,  Load RequestedDirection
 TestDirectionRight, Load RequestedDirection
                     Subt DirectionRight
                     SkipCond 400
-                    Jump RequestDirection
+                    Jump TestAdvance
                     Jump DirectionIsValid
+TestAdvance,        Load RequestedDirection
+                    Subt AdvanceCommand
+                    SkipCond 400
+                    Jump RequestDirection
+                    JumpI ReadCommand
 
+/ No permite un giro de 180 grados cuando el cuerpo tiene mas de un segmento.
 DirectionIsValid,   Load Length
                     Subt One
                     SkipCond 800
@@ -184,10 +202,15 @@ CompareWithOpposite, Load RequestedDirection
                     Jump RequestDirection
 AcceptDirection,    Load RequestedDirection
                     Store CurrentDirection
-                    JumpI ReadValidDirection
+/ Volver al bucle hace que cambiar direccion no mueva la cabeza.
+                    Jump TurnStart
 
-/ Calcula fila y columna de la cabeza actual. Luego intenta avanzar
-/ sin permitir posiciones fuera del tablero. AteFood queda en 0 o 1.
+/ Calcula fila/columna desde HeadPosition, calcula la siguiente celda y
+/ detecta si contiene comida (AteFood queda en 0 o 1).
+/ CAMBIO PAC-MAN: sustituye cada salto a WallCollision por una posicion del
+/ borde opuesto, manteniendo fila/columna: arriba=240+columna, abajo=columna,
+/ izquierda=fila*16+15, derecha=fila*16. Cambia los cuatro chequeos aqui;
+/ no basta con editar WallCollision, porque la posicion se calcula aqui.
 CalculateNextHead,  HEX 0000
                     Load HeadPosition
                     Store PositionRemainder
@@ -213,6 +236,8 @@ HeadRowKnown,       Load PositionRemainder
                     Load HeadRow
                     SkipCond 400
                     Jump MoveUp
+/ CAMBIO BORDE SUPERIOR: actualmente termina la partida. Para wrap-around,
+/ la nueva cabeza debe quedar en fila 15, misma columna (240 + HeadColumn).
                     Jump WallCollision
 MoveUp,             Load HeadPosition
                     Subt Sixteen
@@ -227,6 +252,7 @@ TryMoveDown,        Load CurrentDirection
                     Subt Fifteen
                     SkipCond 400
                     Jump MoveDown
+/ CAMBIO BORDE INFERIOR: para wrap-around, la nueva posicion es HeadColumn.
                     Jump WallCollision
 MoveDown,           Load HeadPosition
                     Add Sixteen
@@ -240,6 +266,7 @@ TryMoveLeft,        Load CurrentDirection
                     Load HeadColumn
                     SkipCond 400
                     Jump MoveLeft
+/ CAMBIO BORDE IZQUIERDO: para wrap-around, usa la misma fila, columna 15.
                     Jump WallCollision
 MoveLeft,           Load HeadPosition
                     Subt One
@@ -250,11 +277,14 @@ TryMoveRight,       Load HeadColumn
                     Subt Fifteen
                     SkipCond 400
                     Jump MoveRight
+/ CAMBIO BORDE DERECHO: para wrap-around, usa la misma fila, columna 0.
                     Jump WallCollision
 MoveRight,          Load HeadPosition
                     Add One
                     Store NewHeadPosition
 
+/ La nueva celda es comida solo si coincide con FoodPosition.
+/ Esta bandera decide si se mueve la cola o si la serpiente crece.
 CheckFood,          Load NewHeadPosition
                     Subt FoodPosition
                     SkipCond 400
@@ -266,18 +296,22 @@ NoFoodEaten,        Load Zero
                     Store AteFood
                     JumpI CalculateNextHead
 
-/ Busca NewHeadPosition en el cuerpo, de la cola a la cabeza. Si no se
-/ come, empieza un segmento despues de la cola: la cola se libera en
-/ este turno.
+/ Busca NewHeadPosition en el cuerpo. Si no se come, empieza desde
+/ BodyStorage[1]: la cola BodyStorage[0] se liberara en este turno.
+/ CAMBIO: el salto a SelfCollision decide el choque fatal. Para evitar morir,
+/ reemplaza esa respuesta por la regla deseada (por ejemplo, rebotar) y
+/ actualiza posicion/direccion para mantener valido el cuerpo.
 CheckSelfCollision, HEX 0000
-                    Load TailIndex
-                    Store IndexValue
+                    Load BodyBase
+                    Store ScanPointer
                     Load Length
                     Store ScanCount
                     Load AteFood
                     SkipCond 400
                     Jump ScanBodyForCollision
-                    JnS AdvanceIndex
+                    Load ScanPointer
+                    Add One
+                    Store ScanPointer
                     Load ScanCount
                     Subt One
                     Store ScanCount
@@ -285,48 +319,56 @@ ScanBodyForCollision, Load ScanCount
                     SkipCond 400
                     Jump CompareBodySegment
                     JumpI CheckSelfCollision
-CompareBodySegment, Load BodyBase
-                    Add IndexValue
-                    Store ScanPointer
-                    LoadI ScanPointer
+CompareBodySegment, LoadI ScanPointer
                     Subt NewHeadPosition
                     SkipCond 400
                     Jump NextBodySegment
+/ Este segmento coincide: la respuesta actual es terminar con estado 2.
                     Jump SelfCollision
-NextBodySegment,    JnS AdvanceIndex
+NextBodySegment,    Load ScanPointer
+                    Add One
+                    Store ScanPointer
                     Load ScanCount
                     Subt One
                     Store ScanCount
                     Jump ScanBodyForCollision
 
-/ Movimiento normal: borra la cola, avanza TailIndex y escribe la cabeza.
-/ No se copia ningun segmento: solo avanzan los dos indices.
+/ Movimiento normal: borra la cola, desplaza los segmentos y pinta cabeza.
+/ El tamaño no cambia.
 MoveWithoutFood,    HEX 0000
                     Load BodyBase
-                    Add TailIndex
-                    Store BodyWritePointer
-                    LoadI BodyWritePointer
+                    Store ShiftDestination
+                    LoadI ShiftDestination
                     Store DrawPosition
                     Load BackgroundColor
                     Store DrawColor
                     JnS DrawCell
-                    Load TailIndex
-                    Store IndexValue
-                    JnS AdvanceIndex
-                    Load IndexValue
-                    Store TailIndex
-                    JnS WriteNewHead
-                    JumpI MoveWithoutFood
 
-/ Avanza HeadIndex, guarda NewHeadPosition ahi y pinta la nueva cabeza.
-WriteNewHead,       HEX 0000
-                    Load HeadIndex
-                    Store IndexValue
-                    JnS AdvanceIndex
-                    Load IndexValue
-                    Store HeadIndex
                     Load BodyBase
-                    Add HeadIndex
+                    Add One
+                    Store ShiftSource
+                    Load Length
+                    Subt One
+                    Store ShiftCount
+ShiftBodyLoop,      Load ShiftCount
+                    SkipCond 400
+                    Jump CopyOneBodySegment
+                    Jump WriteMovedHead
+CopyOneBodySegment, LoadI ShiftSource
+                    StoreI ShiftDestination
+                    Load ShiftSource
+                    Add One
+                    Store ShiftSource
+                    Load ShiftDestination
+                    Add One
+                    Store ShiftDestination
+                    Load ShiftCount
+                    Subt One
+                    Store ShiftCount
+                    Jump ShiftBodyLoop
+WriteMovedHead,     Load BodyBase
+                    Add Length
+                    Subt One
                     Store BodyWritePointer
                     Load NewHeadPosition
                     StoreI BodyWritePointer
@@ -335,27 +377,25 @@ WriteNewHead,       HEX 0000
                     Load SnakeColor
                     Store DrawColor
                     JnS DrawCell
-                    JumpI WriteNewHead
+                    JumpI MoveWithoutFood
 
-/ IndexValue = (IndexValue + 1) mod 256, para recorrer el buffer circular.
-AdvanceIndex,       HEX 0000
-                    Load IndexValue
-                    Add One
-                    Store IndexValue
-                    Subt BoardCells
-                    SkipCond 400
-                    JumpI AdvanceIndex
-                    Load Zero
-                    Store IndexValue
-                    JumpI AdvanceIndex
-
-/ Movimiento al comer: agrega cabeza sin mover la cola, suma puntaje,
+/ Al comer, agrega cabeza sin mover la cola, suma puntaje,
 / pinta la nueva cabeza y escoge el siguiente alimento libre.
+/ La nueva comida se crea automaticamente en PlaceFood, sin comando del jugador.
 MoveAfterEating,    HEX 0000
-                    JnS WriteNewHead
+                    Load BodyBase
+                    Add Length
+                    Store BodyWritePointer
+                    Load NewHeadPosition
+                    StoreI BodyWritePointer
+                    Store HeadPosition
+                    Store DrawPosition
                     Load Length
                     Add One
                     Store Length
+                    Load SnakeColor
+                    Store DrawColor
+                    JnS DrawCell
                     Load Score
                     Add One
                     Store Score
@@ -369,7 +409,8 @@ AdvanceFoodIndex,   Load FoodIndex
                     Add One
                     Store FoodIndex
                     Load FoodIndex
-                    Subt FoodSequenceLength
+/ Debe coincidir con la cantidad de celdas/lista de comida actual.
+                    Subt BoardCells
                     SkipCond 400
                     Jump PutNextFood
                     Load Zero
@@ -377,53 +418,45 @@ AdvanceFoodIndex,   Load FoodIndex
 PutNextFood,        JnS PlaceFood
                     JumpI MoveAfterEating
 
-/ Recorre FoodSequence (50 posiciones aleatorias) circularmente hasta
-/ hallar una celda que no pertenezca al cuerpo. Si las 50 estan ocupadas,
-/ prueba las celdas 0..255 en orden; como el tablero no esta completo,
-/ siempre encuentra una libre y nunca queda en un ciclo infinito.
+/ Recorre FoodSequence circularmente hasta hallar una celda que no
+/ pertenezca al cuerpo. La secuencia contiene las 256 posiciones.
+/ CAMBIO COMIDA PRIMA: comprueba que FoodPosition sea primo antes de
+/ revisar el cuerpo; si no es primo, avanza a otro candidato. Tambien
+/ detecta si ya reviso toda la lista para evitar un ciclo infinito cuando
+/ todas las celdas permitidas estan ocupadas.
 PlaceFood,          HEX 0000
-                    Load Zero
-                    Store FoodTries
-ReadFoodCandidate,  Load FoodTries
-                    Subt FoodSequenceLength
-                    SkipCond 000
-                    Jump UseFallbackCell
-                    Load FoodSequenceBase
+ReadFoodCandidate,  Load FoodSequenceBase
                     Add FoodIndex
                     Store FoodPointer
                     LoadI FoodPointer
                     Store FoodPosition
-                    Jump CheckFoodCandidate
-UseFallbackCell,    Store FoodPosition
-CheckFoodCandidate, Load TailIndex
-                    Store IndexValue
+                    Load BodyBase
+                    Store ScanPointer
                     Load Length
                     Store ScanCount
 FindFreeFoodCell,   Load ScanCount
                     SkipCond 400
                     Jump CompareFoodToBody
                     Jump PaintFood
-CompareFoodToBody,  Load BodyBase
-                    Add IndexValue
-                    Store ScanPointer
-                    LoadI ScanPointer
+CompareFoodToBody,  LoadI ScanPointer
                     Subt FoodPosition
                     SkipCond 400
                     Jump NextFoodBodySegment
                     Jump FoodCellOccupied
-NextFoodBodySegment, JnS AdvanceIndex
+NextFoodBodySegment, Load ScanPointer
+                    Add One
+                    Store ScanPointer
                     Load ScanCount
                     Subt One
                     Store ScanCount
                     Jump FindFreeFoodCell
-FoodCellOccupied,   Load FoodTries
-                    Add One
-                    Store FoodTries
-                    Load FoodIndex
+/ Candidato ocupado o no permitido: prueba el siguiente.
+FoodCellOccupied,   Load FoodIndex
                     Add One
                     Store FoodIndex
                     Load FoodIndex
-                    Subt FoodSequenceLength
+/ Este wrap tambien debe ajustarse si FoodSequence deja de tener 256 entradas.
+                    Subt BoardCells
                     SkipCond 400
                     Jump ReadFoodCandidate
                     Load Zero
@@ -436,7 +469,9 @@ PaintFood,          Load FoodPosition
                     JnS DrawCell
                     JumpI PlaceFood
 
-/ El estado final se entrega como codigo y despues como puntaje.
+/ Resultados actuales: 1 pared, 2 cuerpo y 3 tablero completo.
+/ Para hacer un borde no fatal, cambia los cuatro chequeos en
+/ CalculateNextHead; no basta con quitar esta salida terminal.
 WallCollision,      Load One
                     Store GameState
                     Jump FinishGame
@@ -451,7 +486,11 @@ FinishGame,         Load GameState
                     Output
                     Halt
 
-/ Variables y constantes. No se usan instrucciones no estandar.
+/ CONSTANTES Y VARIABLES:
+/ Ajustes habituales: colores (BackgroundColor/SnakeColor/FoodColor),
+/ direccion inicial en Main, y longitud/posiciones iniciales.
+/ Geometria: Sixteen=16, Fifteen=15, BoardCells=256 y bases de memoria.
+/ Si cambia el tamano, revisa tambien calculos de borde y direcciones del display.
 Zero,               DEC 0
 One,                DEC 1
 Two,                DEC 2
@@ -459,7 +498,8 @@ Three,              DEC 3
 Sixteen,            DEC 16
 Fifteen,            DEC 15
 BoardCells,         DEC 256
-FoodSequenceLength, DEC 50
+/ Valor de la tecla para avanzar exactamente una celda.
+AdvanceCommand,     DEC 5
 DirectionUp,        DEC 1
 DirectionDown,      DEC 2
 DirectionLeft,      DEC 3
@@ -472,9 +512,19 @@ BackgroundColor,    HEX 0000
 SnakeColor,         HEX 03E0
 FoodColor,          HEX 7C00
 DisplayBase,        HEX 0F00
-BodyBase,           HEX 0E00
-FoodSequenceBase,   HEX 01B3
+/ BodyBase apunta al primer elemento de BodyStorage.
+BodyBase,           HEX 01B0
+/ FoodSequenceBase apunta a la etiqueta FoodSequence al final.
+/ Si agregas instrucciones antes de los datos, vuelve a verificar ambas bases.
+FoodSequenceBase,   HEX 02B0
 
+/ VARIABLES PRINCIPALES:
+/ Length = segmentos actuales; CurrentDirection = rumbo activo.
+/ HeadPosition/NewHeadPosition = cabeza actual y candidata.
+/ FoodPosition/FoodIndex = comida actual e indice en la lista.
+/ Score/GameState/AteFood = puntaje, motivo final y si el avance comio.
+/ Scan* y Shift* son punteros/contadores temporales para revisar o mover
+/ BodyStorage. Draw* y Clear* controlan el display.
 Length,             DEC 0
 CurrentDirection,   DEC 0
 RequestedDirection, DEC 0
@@ -499,61 +549,527 @@ DrawCount,          DEC 0
 BodyWritePointer,   DEC 0
 ScanPointer,        DEC 0
 ScanCount,          DEC 0
-TailIndex,          DEC 0
-HeadIndex,          DEC 0
-IndexValue,         DEC 0
+ShiftSource,        DEC 0
+ShiftDestination,   DEC 0
+ShiftCount,         DEC 0
 FoodPointer,        DEC 0
-FoodTries,          DEC 0
 
-/ 50 posiciones aleatorias de comida (scripts/generar_numeros.py, semilla 2026).
-/ PlaceFood las recorre en orden circular y salta las ocupadas.
-FoodSequence,       DEC 30
-                    DEC 81
-                    DEC 131
-                    DEC 246
-                    DEC 134
-                    DEC 168
-                    DEC 223
-                    DEC 252
-                    DEC 26
-                    DEC 229
-                    DEC 57
-                    DEC 232
-                    DEC 156
-                    DEC 162
-                    DEC 145
-                    DEC 107
-                    DEC 203
-                    DEC 149
-                    DEC 143
-                    DEC 218
-                    DEC 190
-                    DEC 201
-                    DEC 199
-                    DEC 128
-                    DEC 195
-                    DEC 200
-                    DEC 153
-                    DEC 112
-                    DEC 61
+/ Reserva 256 celdas para el cuerpo (01B0..02AF).
+/ BodyBase debe coincidir con la direccion de esta primera DEC.
+BodyStorage,        DEC 0
                     DEC 0
-                    DEC 160
-                    DEC 20
-                    DEC 28
-                    DEC 73
-                    DEC 212
-                    DEC 25
-                    DEC 115
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+                    DEC 0
+
+/ Secuencia determinista de 256 celdas (02B0..03AF), una por cada posicion.
+/ FoodSequenceBase debe apuntar a la primera DEC. La primera comida (122)
+/ esta delante de la cabeza inicial. Para usar solo primos, actualiza esta
+/ lista y los dos wraps con BoardCells (AdvanceFoodIndex/FoodCellOccupied).
+FoodSequence,       DEC 122
+                    DEC 105
+                    DEC 106
                     DEC 2
-                    DEC 211
-                    DEC 178
-                    DEC 244
-                    DEC 176
-                    DEC 80
+                    DEC 3
+                    DEC 4
+                    DEC 5
+                    DEC 6
+                    DEC 7
+                    DEC 8
+                    DEC 9
+                    DEC 10
+                    DEC 11
+                    DEC 12
+                    DEC 13
+                    DEC 14
+                    DEC 15
+                    DEC 16
+                    DEC 17
+                    DEC 18
+                    DEC 19
+                    DEC 20
+                    DEC 21
+                    DEC 22
+                    DEC 23
+                    DEC 24
+                    DEC 25
+                    DEC 26
+                    DEC 27
+                    DEC 28
+                    DEC 29
+                    DEC 30
+                    DEC 31
+                    DEC 32
+                    DEC 33
+                    DEC 34
+                    DEC 35
+                    DEC 36
+                    DEC 37
+                    DEC 38
+                    DEC 39
+                    DEC 40
+                    DEC 41
+                    DEC 42
+                    DEC 43
+                    DEC 44
+                    DEC 45
+                    DEC 46
+                    DEC 47
+                    DEC 48
+                    DEC 49
+                    DEC 50
+                    DEC 51
+                    DEC 52
                     DEC 53
-                    DEC 101
+                    DEC 54
+                    DEC 55
+                    DEC 56
+                    DEC 57
+                    DEC 58
+                    DEC 59
+                    DEC 60
+                    DEC 61
+                    DEC 62
+                    DEC 63
                     DEC 64
+                    DEC 65
+                    DEC 66
+                    DEC 67
+                    DEC 68
+                    DEC 69
+                    DEC 70
+                    DEC 71
+                    DEC 72
+                    DEC 73
+                    DEC 74
+                    DEC 75
+                    DEC 76
+                    DEC 77
+                    DEC 78
+                    DEC 79
+                    DEC 80
+                    DEC 81
+                    DEC 82
+                    DEC 83
+                    DEC 84
+                    DEC 85
+                    DEC 86
+                    DEC 87
+                    DEC 88
                     DEC 89
+                    DEC 90
                     DEC 91
+                    DEC 92
+                    DEC 93
+                    DEC 94
+                    DEC 95
                     DEC 96
+                    DEC 97
+                    DEC 98
+                    DEC 99
+                    DEC 100
+                    DEC 101
+                    DEC 102
+                    DEC 103
+                    DEC 104
+                    DEC 0
+                    DEC 1
+                    DEC 107
+                    DEC 108
+                    DEC 109
+                    DEC 110
+                    DEC 111
+                    DEC 112
+                    DEC 113
+                    DEC 114
+                    DEC 115
+                    DEC 116
+                    DEC 117
+                    DEC 118
+                    DEC 119
+                    DEC 120
+                    DEC 121
+                    DEC 125
+                    DEC 123
+                    DEC 124
+                    DEC 126
+                    DEC 127
+                    DEC 128
+                    DEC 129
+                    DEC 130
+                    DEC 131
+                    DEC 132
+                    DEC 133
+                    DEC 134
+                    DEC 135
+                    DEC 136
+                    DEC 137
+                    DEC 138
+                    DEC 139
+                    DEC 140
+                    DEC 141
+                    DEC 142
+                    DEC 143
+                    DEC 144
+                    DEC 145
+                    DEC 146
+                    DEC 147
+                    DEC 148
+                    DEC 149
+                    DEC 150
+                    DEC 151
+                    DEC 152
+                    DEC 153
+                    DEC 154
+                    DEC 155
+                    DEC 156
+                    DEC 157
+                    DEC 158
+                    DEC 159
+                    DEC 160
+                    DEC 161
+                    DEC 162
+                    DEC 163
+                    DEC 164
+                    DEC 165
+                    DEC 166
+                    DEC 167
+                    DEC 168
+                    DEC 169
+                    DEC 170
+                    DEC 171
+                    DEC 172
+                    DEC 173
+                    DEC 174
+                    DEC 175
+                    DEC 176
+                    DEC 177
+                    DEC 178
+                    DEC 179
+                    DEC 180
+                    DEC 181
+                    DEC 182
+                    DEC 183
+                    DEC 184
+                    DEC 185
+                    DEC 186
+                    DEC 187
+                    DEC 188
+                    DEC 189
+                    DEC 190
+                    DEC 191
+                    DEC 192
                     DEC 193
+                    DEC 194
+                    DEC 195
+                    DEC 196
+                    DEC 197
+                    DEC 198
+                    DEC 199
+                    DEC 200
+                    DEC 201
+                    DEC 202
+                    DEC 203
+                    DEC 204
+                    DEC 205
+                    DEC 206
+                    DEC 207
+                    DEC 208
+                    DEC 209
+                    DEC 210
+                    DEC 211
+                    DEC 212
+                    DEC 213
+                    DEC 214
+                    DEC 215
+                    DEC 216
+                    DEC 217
+                    DEC 218
+                    DEC 219
+                    DEC 220
+                    DEC 221
+                    DEC 222
+                    DEC 223
+                    DEC 224
+                    DEC 225
+                    DEC 226
+                    DEC 227
+                    DEC 228
+                    DEC 229
+                    DEC 230
+                    DEC 231
+                    DEC 232
+                    DEC 233
+                    DEC 234
+                    DEC 235
+                    DEC 236
+                    DEC 237
+                    DEC 238
+                    DEC 239
+                    DEC 240
+                    DEC 241
+                    DEC 242
+                    DEC 243
+                    DEC 244
+                    DEC 245
+                    DEC 246
+                    DEC 247
+                    DEC 248
+                    DEC 249
+                    DEC 250
+                    DEC 251
+                    DEC 252
+                    DEC 253
+                    DEC 254
+                    DEC 255

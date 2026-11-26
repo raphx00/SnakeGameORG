@@ -1,47 +1,18 @@
-"""Genera 50 posiciones aleatorias de comida para Snake.mas.
-
-Cada numero es una celda del tablero 16 x 16 (0..255, fila*16 + columna).
-Las posiciones no se repiten y ninguna cae sobre la serpiente inicial
-(119, 120, 121). La salida esta en formato MARIE, lista para reemplazar
-el bloque FoodSequence al final de Snake.mas.
-
-Uso:
-    python scripts/generar_numeros.py               # aleatorio
-    python scripts/generar_numeros.py --semilla 7   # reproducible
-"""
-
-import argparse
 import random
+from pathlib import Path
 
 CANTIDAD = 50
-CELDAS = 256
+SEMILLA = 2026
 CUERPO_INICIAL = {119, 120, 121}
 
+random.seed(SEMILLA)
+posiciones_libres = [p for p in range(256) if p not in CUERPO_INICIAL]
+numeros = random.sample(posiciones_libres, CANTIDAD)
 
-def generar(semilla=None):
-    random.seed(semilla)
-    libres = [p for p in range(CELDAS) if p not in CUERPO_INICIAL]
-    return random.sample(libres, CANTIDAD)
+archivo = Path(__file__).with_name("numeros.txt")
+with archivo.open("w", encoding="utf-8") as salida:
+    salida.write(f"FoodSequence,       DEC {numeros[0]}\n")
+    for numero in numeros[1:]:
+        salida.write(f"                    DEC {numero}\n")
 
-
-def formatear(numeros, semilla):
-    origen = f"semilla {semilla}" if semilla is not None else "semilla aleatoria"
-    lineas = [
-        f"/ {CANTIDAD} posiciones aleatorias de comida (scripts/generar_numeros.py, {origen}).",
-        "/ PlaceFood las recorre en orden circular y salta las ocupadas.",
-        f"FoodSequence,       DEC {numeros[0]}",
-    ]
-    lineas += [f"                    DEC {p}" for p in numeros[1:]]
-    return "\n".join(lineas) + "\n"
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--semilla", type=int,
-                        help="semilla para obtener siempre los mismos numeros")
-    args = parser.parse_args()
-    print(formatear(generar(args.semilla), args.semilla), end="")
-
-
-if __name__ == "__main__":
-    main()
+print(f"Codigo MARIE guardado en {archivo}")

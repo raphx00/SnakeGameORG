@@ -6,8 +6,11 @@
 / Una posicion es fila*16 + columna, con filas y columnas entre 0 y 15.
 / 
 / REPRESENTACION EN MEMORIA:
-/   BodyStorage[0..Length-1] contiene las posiciones de cola a cabeza.
-/   HeadPosition es siempre BodyStorage[Length-1].
+/   El cuerpo es un buffer circular de 256 celdas en 0E00..0EFF (BodyBase).
+/   No se declara en el programa: es memoria libre antes del display.
+/   TailIndex y HeadIndex (0..255) indican la cola y la cabeza; al pasar
+/   de 255 vuelven a 0. El cuerpo ocupa Length celdas desde TailIndex.
+/   HeadPosition es siempre el valor guardado en BodyBase + HeadIndex.
 /   CurrentDirection: 1 arriba, 2 abajo, 3 izquierda, 4 derecha.
 /   FoodPosition, Score y GameState guardan el alimento, puntaje y final.
 /   GameState: 1 pared, 2 cuerpo, 3 tablero completo.
@@ -15,7 +18,7 @@
 / y al final GameState seguido del puntaje final. Halt identifica el fin.
 / 
 / Estado inicial: longitud 3 en (7,7), (7,8), (7,9), dirigida a la
-/ derecha; el primer alimento esta en (7,10), posicion 122.
+/ derecha; el primer alimento es el primer valor de FoodSequence.
 
 ORG 000
 
@@ -67,6 +70,10 @@ ClearOnePixel,      Load BackgroundColor
 
 / Guarda los tres segmentos iniciales y los pinta.
 InitializeSnake,    HEX 0000
+                    Load Zero
+                    Store TailIndex
+                    Load Two
+                    Store HeadIndex
                     Load BodyBase
                     Store BodyWritePointer
                     Load InitialTail
@@ -259,19 +266,18 @@ NoFoodEaten,        Load Zero
                     Store AteFood
                     JumpI CalculateNextHead
 
-/ Busca NewHeadPosition en el cuerpo. Si no se come, empieza desde
-/ BodyStorage[1]: la cola BodyStorage[0] se liberara en este turno.
+/ Busca NewHeadPosition en el cuerpo, de la cola a la cabeza. Si no se
+/ come, empieza un segmento despues de la cola: la cola se libera en
+/ este turno.
 CheckSelfCollision, HEX 0000
-                    Load BodyBase
-                    Store ScanPointer
+                    Load TailIndex
+                    Store IndexValue
                     Load Length
                     Store ScanCount
                     Load AteFood
                     SkipCond 400
                     Jump ScanBodyForCollision
-                    Load ScanPointer
-                    Add One
-                    Store ScanPointer
+                    JnS AdvanceIndex
                     Load ScanCount
                     Subt One
                     Store ScanCount
@@ -279,54 +285,48 @@ ScanBodyForCollision, Load ScanCount
                     SkipCond 400
                     Jump CompareBodySegment
                     JumpI CheckSelfCollision
-CompareBodySegment, LoadI ScanPointer
+CompareBodySegment, Load BodyBase
+                    Add IndexValue
+                    Store ScanPointer
+                    LoadI ScanPointer
                     Subt NewHeadPosition
                     SkipCond 400
                     Jump NextBodySegment
                     Jump SelfCollision
-NextBodySegment,    Load ScanPointer
-                    Add One
-                    Store ScanPointer
+NextBodySegment,    JnS AdvanceIndex
                     Load ScanCount
                     Subt One
                     Store ScanCount
                     Jump ScanBodyForCollision
 
-/ Movimiento normal: borra la cola, desplaza los segmentos y pinta cabeza.
+/ Movimiento normal: borra la cola, avanza TailIndex y escribe la cabeza.
+/ No se copia ningun segmento: solo avanzan los dos indices.
 MoveWithoutFood,    HEX 0000
                     Load BodyBase
-                    Store ShiftDestination
-                    LoadI ShiftDestination
+                    Add TailIndex
+                    Store BodyWritePointer
+                    LoadI BodyWritePointer
                     Store DrawPosition
                     Load BackgroundColor
                     Store DrawColor
                     JnS DrawCell
+                    Load TailIndex
+                    Store IndexValue
+                    JnS AdvanceIndex
+                    Load IndexValue
+                    Store TailIndex
+                    JnS WriteNewHead
+                    JumpI MoveWithoutFood
 
+/ Avanza HeadIndex, guarda NewHeadPosition ahi y pinta la nueva cabeza.
+WriteNewHead,       HEX 0000
+                    Load HeadIndex
+                    Store IndexValue
+                    JnS AdvanceIndex
+                    Load IndexValue
+                    Store HeadIndex
                     Load BodyBase
-                    Add One
-                    Store ShiftSource
-                    Load Length
-                    Subt One
-                    Store ShiftCount
-ShiftBodyLoop,      Load ShiftCount
-                    SkipCond 400
-                    Jump CopyOneBodySegment
-                    Jump WriteMovedHead
-CopyOneBodySegment, LoadI ShiftSource
-                    StoreI ShiftDestination
-                    Load ShiftSource
-                    Add One
-                    Store ShiftSource
-                    Load ShiftDestination
-                    Add One
-                    Store ShiftDestination
-                    Load ShiftCount
-                    Subt One
-                    Store ShiftCount
-                    Jump ShiftBodyLoop
-WriteMovedHead,     Load BodyBase
-                    Add Length
-                    Subt One
+                    Add HeadIndex
                     Store BodyWritePointer
                     Load NewHeadPosition
                     StoreI BodyWritePointer
@@ -335,24 +335,27 @@ WriteMovedHead,     Load BodyBase
                     Load SnakeColor
                     Store DrawColor
                     JnS DrawCell
-                    JumpI MoveWithoutFood
+                    JumpI WriteNewHead
+
+/ IndexValue = (IndexValue + 1) mod 256, para recorrer el buffer circular.
+AdvanceIndex,       HEX 0000
+                    Load IndexValue
+                    Add One
+                    Store IndexValue
+                    Subt BoardCells
+                    SkipCond 400
+                    JumpI AdvanceIndex
+                    Load Zero
+                    Store IndexValue
+                    JumpI AdvanceIndex
 
 / Movimiento al comer: agrega cabeza sin mover la cola, suma puntaje,
 / pinta la nueva cabeza y escoge el siguiente alimento libre.
 MoveAfterEating,    HEX 0000
-                    Load BodyBase
-                    Add Length
-                    Store BodyWritePointer
-                    Load NewHeadPosition
-                    StoreI BodyWritePointer
-                    Store HeadPosition
-                    Store DrawPosition
+                    JnS WriteNewHead
                     Load Length
                     Add One
                     Store Length
-                    Load SnakeColor
-                    Store DrawColor
-                    JnS DrawCell
                     Load Score
                     Add One
                     Store Score
@@ -366,7 +369,7 @@ AdvanceFoodIndex,   Load FoodIndex
                     Add One
                     Store FoodIndex
                     Load FoodIndex
-                    Subt BoardCells
+                    Subt FoodSequenceLength
                     SkipCond 400
                     Jump PutNextFood
                     Load Zero
@@ -374,39 +377,53 @@ AdvanceFoodIndex,   Load FoodIndex
 PutNextFood,        JnS PlaceFood
                     JumpI MoveAfterEating
 
-/ Recorre FoodSequence circularmente hasta hallar una celda que no
-/ pertenezca al cuerpo. La secuencia contiene las 256 posiciones.
+/ Recorre FoodSequence (50 posiciones aleatorias) circularmente hasta
+/ hallar una celda que no pertenezca al cuerpo. Si las 50 estan ocupadas,
+/ prueba las celdas 0..255 en orden; como el tablero no esta completo,
+/ siempre encuentra una libre y nunca queda en un ciclo infinito.
 PlaceFood,          HEX 0000
-ReadFoodCandidate,  Load FoodSequenceBase
+                    Load Zero
+                    Store FoodTries
+ReadFoodCandidate,  Load FoodTries
+                    Subt FoodSequenceLength
+                    SkipCond 000
+                    Jump UseFallbackCell
+                    Load FoodSequenceBase
                     Add FoodIndex
                     Store FoodPointer
                     LoadI FoodPointer
                     Store FoodPosition
-                    Load BodyBase
-                    Store ScanPointer
+                    Jump CheckFoodCandidate
+UseFallbackCell,    Store FoodPosition
+CheckFoodCandidate, Load TailIndex
+                    Store IndexValue
                     Load Length
                     Store ScanCount
 FindFreeFoodCell,   Load ScanCount
                     SkipCond 400
                     Jump CompareFoodToBody
                     Jump PaintFood
-CompareFoodToBody,  LoadI ScanPointer
+CompareFoodToBody,  Load BodyBase
+                    Add IndexValue
+                    Store ScanPointer
+                    LoadI ScanPointer
                     Subt FoodPosition
                     SkipCond 400
                     Jump NextFoodBodySegment
                     Jump FoodCellOccupied
-NextFoodBodySegment, Load ScanPointer
-                    Add One
-                    Store ScanPointer
+NextFoodBodySegment, JnS AdvanceIndex
                     Load ScanCount
                     Subt One
                     Store ScanCount
                     Jump FindFreeFoodCell
-FoodCellOccupied,   Load FoodIndex
+FoodCellOccupied,   Load FoodTries
+                    Add One
+                    Store FoodTries
+                    Load FoodIndex
                     Add One
                     Store FoodIndex
                     Load FoodIndex
-                    Subt BoardCells
+                    Subt FoodSequenceLength
                     SkipCond 400
                     Jump ReadFoodCandidate
                     Load Zero
@@ -442,6 +459,7 @@ Three,              DEC 3
 Sixteen,            DEC 16
 Fifteen,            DEC 15
 BoardCells,         DEC 256
+FoodSequenceLength, DEC 50
 DirectionUp,        DEC 1
 DirectionDown,      DEC 2
 DirectionLeft,      DEC 3
@@ -454,8 +472,8 @@ BackgroundColor,    HEX 0000
 SnakeColor,         HEX 03E0
 FoodColor,          HEX 7C00
 DisplayBase,        HEX 0F00
-BodyBase,           HEX 01AA
-FoodSequenceBase,   HEX 02AA
+BodyBase,           HEX 0E00
+FoodSequenceBase,   HEX 01B3
 
 Length,             DEC 0
 CurrentDirection,   DEC 0
@@ -481,525 +499,61 @@ DrawCount,          DEC 0
 BodyWritePointer,   DEC 0
 ScanPointer,        DEC 0
 ScanCount,          DEC 0
-ShiftSource,        DEC 0
-ShiftDestination,   DEC 0
-ShiftCount,         DEC 0
+TailIndex,          DEC 0
+HeadIndex,          DEC 0
+IndexValue,         DEC 0
 FoodPointer,        DEC 0
+FoodTries,          DEC 0
 
-/ Reserva las 256 celdas del cuerpo: 01AA..02A9.
-BodyStorage,        DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    DEC 0
-                    
-/ Secuencia determinista completa en 02AA..03A9. Empieza con 122, 105 y 106; despues recorre todas
-/ las demas celdas. Si una esta ocupada, PlaceFood prueba la siguiente.
-FoodSequence,       DEC 122
-                    DEC 105
-                    DEC 106
-                    DEC 2
-                    DEC 3
-                    DEC 4
-                    DEC 5
-                    DEC 6
-                    DEC 7
-                    DEC 8
-                    DEC 9
-                    DEC 10
-                    DEC 11
-                    DEC 12
-                    DEC 13
-                    DEC 14
-                    DEC 15
-                    DEC 16
-                    DEC 17
-                    DEC 18
-                    DEC 19
-                    DEC 20
-                    DEC 21
-                    DEC 22
-                    DEC 23
-                    DEC 24
-                    DEC 25
-                    DEC 26
-                    DEC 27
-                    DEC 28
-                    DEC 29
-                    DEC 30
-                    DEC 31
-                    DEC 32
-                    DEC 33
-                    DEC 34
-                    DEC 35
-                    DEC 36
-                    DEC 37
-                    DEC 38
-                    DEC 39
-                    DEC 40
-                    DEC 41
-                    DEC 42
-                    DEC 43
-                    DEC 44
-                    DEC 45
-                    DEC 46
-                    DEC 47
-                    DEC 48
-                    DEC 49
-                    DEC 50
-                    DEC 51
-                    DEC 52
-                    DEC 53
-                    DEC 54
-                    DEC 55
-                    DEC 56
-                    DEC 57
-                    DEC 58
-                    DEC 59
-                    DEC 60
-                    DEC 61
-                    DEC 62
-                    DEC 63
-                    DEC 64
-                    DEC 65
-                    DEC 66
-                    DEC 67
-                    DEC 68
-                    DEC 69
-                    DEC 70
-                    DEC 71
-                    DEC 72
-                    DEC 73
-                    DEC 74
-                    DEC 75
-                    DEC 76
-                    DEC 77
-                    DEC 78
-                    DEC 79
-                    DEC 80
+/ 50 posiciones aleatorias de comida (scripts/generar_numeros.py, semilla 2026).
+/ PlaceFood las recorre en orden circular y salta las ocupadas.
+FoodSequence,       DEC 30
                     DEC 81
-                    DEC 82
-                    DEC 83
-                    DEC 84
-                    DEC 85
-                    DEC 86
-                    DEC 87
-                    DEC 88
-                    DEC 89
-                    DEC 90
-                    DEC 91
-                    DEC 92
-                    DEC 93
-                    DEC 94
-                    DEC 95
-                    DEC 96
-                    DEC 97
-                    DEC 98
-                    DEC 99
-                    DEC 100
-                    DEC 101
-                    DEC 102
-                    DEC 103
-                    DEC 104
-                    DEC 0
-                    DEC 1
-                    DEC 107
-                    DEC 108
-                    DEC 109
-                    DEC 110
-                    DEC 111
-                    DEC 112
-                    DEC 113
-                    DEC 114
-                    DEC 115
-                    DEC 116
-                    DEC 117
-                    DEC 118
-                    DEC 119
-                    DEC 120
-                    DEC 121
-                    DEC 125
-                    DEC 123
-                    DEC 124
-                    DEC 126
-                    DEC 127
-                    DEC 128
-                    DEC 129
-                    DEC 130
                     DEC 131
-                    DEC 132
-                    DEC 133
-                    DEC 134
-                    DEC 135
-                    DEC 136
-                    DEC 137
-                    DEC 138
-                    DEC 139
-                    DEC 140
-                    DEC 141
-                    DEC 142
-                    DEC 143
-                    DEC 144
-                    DEC 145
-                    DEC 146
-                    DEC 147
-                    DEC 148
-                    DEC 149
-                    DEC 150
-                    DEC 151
-                    DEC 152
-                    DEC 153
-                    DEC 154
-                    DEC 155
-                    DEC 156
-                    DEC 157
-                    DEC 158
-                    DEC 159
-                    DEC 160
-                    DEC 161
-                    DEC 162
-                    DEC 163
-                    DEC 164
-                    DEC 165
-                    DEC 166
-                    DEC 167
-                    DEC 168
-                    DEC 169
-                    DEC 170
-                    DEC 171
-                    DEC 172
-                    DEC 173
-                    DEC 174
-                    DEC 175
-                    DEC 176
-                    DEC 177
-                    DEC 178
-                    DEC 179
-                    DEC 180
-                    DEC 181
-                    DEC 182
-                    DEC 183
-                    DEC 184
-                    DEC 185
-                    DEC 186
-                    DEC 187
-                    DEC 188
-                    DEC 189
-                    DEC 190
-                    DEC 191
-                    DEC 192
-                    DEC 193
-                    DEC 194
-                    DEC 195
-                    DEC 196
-                    DEC 197
-                    DEC 198
-                    DEC 199
-                    DEC 200
-                    DEC 201
-                    DEC 202
-                    DEC 203
-                    DEC 204
-                    DEC 205
-                    DEC 206
-                    DEC 207
-                    DEC 208
-                    DEC 209
-                    DEC 210
-                    DEC 211
-                    DEC 212
-                    DEC 213
-                    DEC 214
-                    DEC 215
-                    DEC 216
-                    DEC 217
-                    DEC 218
-                    DEC 219
-                    DEC 220
-                    DEC 221
-                    DEC 222
-                    DEC 223
-                    DEC 224
-                    DEC 225
-                    DEC 226
-                    DEC 227
-                    DEC 228
-                    DEC 229
-                    DEC 230
-                    DEC 231
-                    DEC 232
-                    DEC 233
-                    DEC 234
-                    DEC 235
-                    DEC 236
-                    DEC 237
-                    DEC 238
-                    DEC 239
-                    DEC 240
-                    DEC 241
-                    DEC 242
-                    DEC 243
-                    DEC 244
-                    DEC 245
                     DEC 246
-                    DEC 247
-                    DEC 248
-                    DEC 249
-                    DEC 250
-                    DEC 251
+                    DEC 134
+                    DEC 168
+                    DEC 223
                     DEC 252
-                    DEC 253
-                    DEC 254
-                    DEC 255
-
+                    DEC 26
+                    DEC 229
+                    DEC 57
+                    DEC 232
+                    DEC 156
+                    DEC 162
+                    DEC 145
+                    DEC 107
+                    DEC 203
+                    DEC 149
+                    DEC 143
+                    DEC 218
+                    DEC 190
+                    DEC 201
+                    DEC 199
+                    DEC 128
+                    DEC 195
+                    DEC 200
+                    DEC 153
+                    DEC 112
+                    DEC 61
+                    DEC 0
+                    DEC 160
+                    DEC 20
+                    DEC 28
+                    DEC 73
+                    DEC 212
+                    DEC 25
+                    DEC 115
+                    DEC 2
+                    DEC 211
+                    DEC 178
+                    DEC 244
+                    DEC 176
+                    DEC 80
+                    DEC 53
+                    DEC 101
+                    DEC 64
+                    DEC 89
+                    DEC 91
+                    DEC 96
+                    DEC 193

@@ -71,7 +71,7 @@ Al moverse sin comer, el programa desplaza los segmentos una posicion hacia la c
 
 ### Secuencia de alimento
 
-`FoodSequence` ocupa 256 palabras desde `02B0` y contiene cada posicion del tablero una vez. `FoodIndex` elige el candidato; `PlaceFood` avanza por la lista circular hasta encontrar una celda que no este ocupada. Los primeros valores son `122`, `105` y `106`.
+`FoodSequence` ocupa 256 palabras desde `02B0` y contiene cada posicion del tablero una vez. `FoodIndex` elige el candidato; `PlaceFood` avanza por la lista circular hasta encontrar una celda libre. La tabla generada comienza en la posicion 122, delante de la cabeza inicial.
 
 La comida se pinta automáticamente al comenzar y, después de comer, `MoveAfterEating` llama a `PlaceFood` para colocar la siguiente. No se necesita un comando para generar comida.
 
@@ -79,12 +79,14 @@ La comida se pinta automáticamente al comenzar y, después de comer, `MoveAfter
 
 `ORG 000` indica que el programa empieza en la dirección de memoria cero. `Main` realiza la preparación inicial:
 
-1. Llama a `ClearDisplay` para dejar las 256 celdas negras.
+1. No llama a `ClearDisplay`, evitando recorrer las 256 celdas al arrancar.
 2. Carga la longitud inicial (`3`) en `Length` y establece `CurrentDirection` en derecha (`4`).
 3. Inicializa `Score`, `GameState` y `FoodIndex` en cero.
 4. Llama a `InitializeSnake`, que registra y pinta los tres segmentos iniciales.
 5. Llama a `PlaceFood`, que ubica y pinta la comida inicial automáticamente.
 6. Muestra el puntaje inicial (`0`).
+
+La rutina `ClearDisplay` y sus variables siguen definidas, pero `Main` no la llama. Se conservan junto con `DisplayLayoutPad` para mantener las direcciones fijas de las zonas de datos sin ejecutar el bucle de limpieza.
 
 Después entra en `TurnStart`, el bucle principal. `ReadCommand` espera comandos: `1` arriba, `2` abajo, `3` izquierda y `4` derecha cambian la dirección; no mueven el cuerpo. El comando `5` avanza una casilla en la dirección actual. Cada avance sigue este orden:
 
@@ -107,6 +109,8 @@ Una colisión no vuelve al bucle: las rutinas de detección saltan a `FinishGame
 ## 5. Rutina `ClearDisplay`
 
 Su responsabilidad es borrar todo el tablero.
+
+La rutina está definida en el archivo, pero no se ejecuta al iniciar porque `Main` no la llama. Si se ejecutara, recorrería las 256 celdas.
 
 - `ClearPointer` comienza con `DisplayBase` (`0F00`).
 - `ClearCount` comienza con `BoardCells` (`256`).
@@ -260,6 +264,8 @@ El arreglo no es circular: cada segmento se copia una posicion hacia la cola.
 3. `ShiftBodyLoop` copia `Length - 1` segmentos hacia el inicio del arreglo.
 4. `WriteMovedHead` escribe y dibuja `NewHeadPosition` en la ultima posicion.
 
+Al ejecutarlo con **Step** o **Micro step**, el display puede mostrar brevemente solo dos cuadrados verdes: primero se pinta de negro la cola anterior y, unas instrucciones despues, se dibuja la nueva cabeza. Al terminar el movimiento vuelven a verse los tres segmentos. No es que la serpiente se encoja y crezca: `Length` no cambia en un movimiento normal; solo aumenta al comer.
+
 El orden de copia es de izquierda a derecha: primero se lee el segmento anterior y luego se sobrescribe su posicion previa.
 
 ## 12. Movimiento al comer (`MoveAfterEating`)
@@ -329,23 +335,15 @@ Las demás etiquetas son variables modificables. Su función puede agruparse as�
 
 En ensamblador no existen variables locales automáticas. Estas variables temporales son globales y se reutilizan, por lo que las subrutinas están diseñadas para ejecutarse una a la vez, no de forma concurrente.
 
-## 16. Los dos arreglos grandes
+## 16. Reserva de memoria
 
 ### `BodyStorage` (`BodyBase = 01B0`)
 
-Son 256 palabras declaradas como `DEC 0`. En cada turno solo las primeras `Length` posiciones contienen el cuerpo. `MoveWithoutFood` desplaza esos valores y `MoveAfterEating` añade uno al final.
+El cuerpo utiliza 256 palabras desde `01B0` hasta `02AF`. `DisplayLayoutPad`, la rutina `ClearDisplay` conservada sin llamarse y sus dos variables mantienen las direcciones de memoria esperadas sin usar directivos `ORG` adicionales. En cada turno solo las primeras `Length` posiciones contienen el cuerpo. `MoveWithoutFood` desplaza esos valores y `MoveAfterEating` añade uno al final.
 
 ### `FoodSequence` (256 valores)
 
-Contiene cada posicion del tablero una vez. Los primeros valores actuales son:
-
-```text
-índice 0 → 122 (fila 7, columna 10; primer alimento)
-índice 1 → 105 (fila 6, columna 9; siguiente candidato)
-índice 2 → 106
-```
-
-`py -3 scripts\generar_comida.py` crea `scripts\comida.txt` con 256 instrucciones `DEC`, listas para reemplazar el bloque actual. `py -3 scripts\generar_numeros.py` genera solo 50 instrucciones; no reemplaza directamente esta tabla porque el programa avanza `FoodIndex` hasta 256.
+La tabla ocupa 256 palabras desde `02B0` hasta `03AF` y contiene cada posicion del tablero una vez. `py -3 scripts\generar_comida.py` crea `scripts\comida.txt` con las 256 instrucciones `DEC`; copia los valores para reemplazar las instrucciones de la tabla, conservando la etiqueta `FoodSequence`. La primera posicion es 122 para que la comida aparezca delante de la cabeza inicial. `py -3 scripts\generar_numeros.py` genera solo 50 valores y no reemplaza directamente esta tabla.
 
 ## 17. Ejemplo de un turno inicial
 

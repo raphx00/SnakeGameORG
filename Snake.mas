@@ -29,10 +29,9 @@
 
 ORG 000
 
-Main,               JnS ClearDisplay
+Main,               Load InitialLength
 / INICIO: para cambiar la serpiente inicial, coordina Length y los tres
 / valores InitialTail, InitialMiddle e InitialHead.
-                    Load InitialLength
                     Store Length
                     Load DirectionRight
                     Store CurrentDirection
@@ -59,8 +58,8 @@ TurnStart,          JnS ReadCommand
 GrowAfterEating,    JnS MoveAfterEating
                     Jump TurnStart
 
-/ Limpia las 256 celdas del display. Si cambia el tamano, revisa BoardCells
-/ y las direcciones de pantalla en DisplayBase.
+DisplayLayoutPad,   HEX 0000
+/ Se conserva la rutina para mantener las direcciones fijas; Main no la llama.
 ClearDisplay,       HEX 0000
                     Load DisplayBase
                     Store ClearPointer

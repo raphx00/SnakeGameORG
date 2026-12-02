@@ -25,10 +25,10 @@
   .poster{width:1600px;height:1200px;display:flex;flex-direction:column}
   /* ---------- Encabezado ---------- */
   header{background:var(--dk);color:#fff;height:146px;flex-shrink:0;display:grid;
-    grid-template-columns:170px 1fr 170px;align-items:center;padding:0 34px;position:relative}
+    grid-template-columns:250px 1fr 250px;align-items:center;padding:0 34px;position:relative}
   header:after{content:"";position:absolute;left:0;right:0;bottom:0;height:5px;background:var(--lime)}
-  .logo-ph{width:138px;height:96px;border:2px dashed var(--lime);border-radius:8px;display:flex;
-    align-items:center;justify-content:center;color:var(--lime);font-weight:700;font-size:15px;text-align:center}
+  .logo{width:240px;display:flex;align-items:center}
+  .logo img{width:100%;height:auto;display:block}
   .title{text-align:center}
   .kicker{color:var(--lime);font-weight:700;letter-spacing:.14em;font-size:12px;text-transform:uppercase}
   .title h1{font-size:48px;line-height:1;font-weight:900;letter-spacing:.01em;margin:0 0 4px}
@@ -108,7 +108,7 @@
 <body>
 <div class="poster">
 <header>
-  <div class="logo-ph">[logo USFQ]</div>
+  <div class="logo"><img src="logo_usfq_blanco.png" alt="USFQ"></div>
   <div class="title">
     <h1>SNAKE <span>EN MARIE</span></h1>
     <div class="sub">El clásico juego de Nokia, por turnos, en ensamblador de acumulador sobre el display 16 × 16 de MARIE.js</div>
@@ -157,11 +157,11 @@
     </div>
     <div class="fig">
       <div id="figMem"></div>
-      <div class="cap"><b>Fig. 2.</b> Mapa de memoria. <code>BodyStorage</code> guarda el cuerpo de cola a cabeza; <code>HeadPosition</code> = BodyStorage[Length−1].</div>
+      <div class="cap"><b>Fig. 2.</b> Mapa de memoria. <code>BodyStorage</code> guarda el cuerpo de cola a cabeza; <code>HeadPosition</code> = BodyStorage[Length−1]. Los punteros a las tablas usan <code>ADR</code>: el ensamblador calcula sus direcciones.</div>
     </div>
     <div class="bul" style="margin-top:2px">
       <svg viewBox="0 0 28 28"><rect x="2" y="3" width="24" height="22" rx="4" fill="#13271d"/><path d="M7 10l4 4-4 4" stroke="#b9ee5b" stroke-width="2.4" fill="none"/><path d="M13 19h8" stroke="#b9ee5b" stroke-width="2.4"/></svg>
-      <p><b>Scripts Python</b> (<code>generar_comida.py</code>, <code>generar_numeros.py</code>) preparan solo <i>datos</i>: la tabla <code>FoodSequence</code> de 256 líneas <code>DEC</code> (cada celda una vez, empieza en 122). La lógica del juego está 100 % en MARIE.</p>
+      <p><code>FoodSequence</code> (256 celdas, cada una una vez, empieza en 122) es una tabla fija para que las pruebas sean reproducibles; <b>scripts Python</b> (<code>generar_comida.py</code>) generan secuencias alternativas en formato MARIE. La lógica del juego está 100 % en MARIE.</p>
     </div>
   </section>
 
@@ -339,7 +339,7 @@ put('e3',{cell:8.4,pad:{t:13,b:3,l:3,r:3},snake:[119,120,121],food:122,arrows:[{
     <rect x="372" y="22" width="98" height="34" fill="#060a07"/><text x="421" y="37" text-anchor="middle" font-weight="700" fill="#b9ee5b">Display</text><text x="421" y="50" text-anchor="middle" fill="#fff">16 × 16</text>
   </g>
   <g font-size="10.5" font-family="Consolas,monospace" fill="#17241c" text-anchor="middle">
-    <text x="46" y="15">000–01AF</text><text x="142" y="15">01B0–02AF</text><text x="240" y="15">02B0–03AF</text><text x="330" y="15">03B0–0EFF</text><text x="421" y="15">0F00–0FFF</text>
+    <text x="46" y="15">000–019E</text><text x="142" y="15">019F–029E</text><text x="240" y="15">029F–039E</text><text x="330" y="15">039F–0EFF</text><text x="421" y="15">0F00–0FFF</text>
   </g>
   <g font-size="10.5" fill="#56665b">
     <text x="94" y="72">[0] = cola … [Length−1] = cabeza</text>

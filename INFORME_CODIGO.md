@@ -91,7 +91,7 @@ La rutina `ClearDisplay` y sus variables siguen definidas, pero `Main` no la lla
 Después entra en `TurnStart`, el bucle principal. `ReadCommand` espera comandos: `1` arriba, `2` abajo, `3` izquierda y `4` derecha. Cada dirección válida fija el rumbo y avanza una casilla en ese mismo turno. Cada avance sigue este orden:
 
 ```text
-esperar comandos hasta recibir 5
+leer un comando 1-4 (fija la direccion; otro valor se ignora)
         ↓
 calcular la siguiente cabeza y comprobar pared/alimento
         ↓

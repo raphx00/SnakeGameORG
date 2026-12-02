@@ -12,7 +12,8 @@
 /   Cada entrada 1..4 fija la direccion y avanza una casilla (un turno).
 /   FoodPosition, Score y GameState guardan el alimento, puntaje y final.
 /   GameState: 1 pared, 2 cuerpo, 3 tablero completo.
-/   BodyStorage: 01B0..02AF; FoodSequence: 02B0..03AF.
+/   BodyStorage y FoodSequence no tienen direccion fija: BodyBase y
+/   FoodSequenceBase usan ADR, asi que el ensamblador calcula su direccion.
 / El flujo de salida es: puntaje inicial, puntaje tras cada comida,
 / y al final GameState seguido del puntaje final. Halt identifica el fin.
 / 
@@ -30,8 +31,8 @@
 ORG 000
 
 Main,               Load InitialLength
-/ INICIO: para cambiar la serpiente inicial, coordina Length y los tres
-/ valores InitialTail, InitialMiddle e InitialHead.
+/ INICIO: para cambiar la serpiente inicial, edita InitialLength y la tabla
+/ InitialBody (una DEC por segmento, de cola a cabeza).
                     Store Length
                     Load DirectionRight
                     Store CurrentDirection
@@ -58,48 +59,35 @@ TurnStart,          JnS ReadCommand
 GrowAfterEating,    JnS MoveAfterEating
                     Jump TurnStart
 
-DisplayLayoutPad,   HEX 0000
-/ Se conserva la rutina para mantener las direcciones fijas; Main no la llama.
-ClearDisplay,       HEX 0000
-                    Load DisplayBase
-                    Store ClearPointer
-                    Load BoardCells
-                    Store ClearCount
-ClearDisplayLoop,   Load ClearCount
-                    SkipCond 400
-                    Jump ClearOnePixel
-                    JumpI ClearDisplay
-ClearOnePixel,      Load BackgroundColor
-                    StoreI ClearPointer
-                    Load ClearPointer
-                    Add One
-                    Store ClearPointer
-                    Load ClearCount
-                    Subt One
-                    Store ClearCount
-                    Jump ClearDisplayLoop
-
-/ Guarda y dibuja el cuerpo inicial en orden de cola a cabeza.
-/ CAMBIO: si cambias la longitud inicial, adapta tambien estas tres escrituras.
+/ Copia la tabla InitialBody a BodyStorage (Length segmentos, de cola a
+/ cabeza) y luego los dibuja. El ultimo valor copiado queda en HeadPosition.
+/ No hay que modificar esta rutina al cambiar la serpiente inicial.
 InitializeSnake,    HEX 0000
+                    Load InitialBodyBase
+                    Store InitialReadPointer
                     Load BodyBase
                     Store BodyWritePointer
-                    Load InitialTail
+                    Load Length
+                    Store InitialCount
+CopyInitialLoop,    Load InitialCount
+                    SkipCond 400
+                    Jump CopyInitialSegment
+                    Jump InitialBodyCopied
+CopyInitialSegment, LoadI InitialReadPointer
                     StoreI BodyWritePointer
-                    Load BodyWritePointer
-                    Add One
-                    Store BodyWritePointer
-                    Load InitialMiddle
-                    StoreI BodyWritePointer
-                    Load BodyWritePointer
-                    Add One
-                    Store BodyWritePointer
-                    Load InitialHead
-                    StoreI BodyWritePointer
-                    Load InitialHead
                     Store HeadPosition
+                    Load InitialReadPointer
+                    Add One
+                    Store InitialReadPointer
+                    Load BodyWritePointer
+                    Add One
+                    Store BodyWritePointer
+                    Load InitialCount
+                    Subt One
+                    Store InitialCount
+                    Jump CopyInitialLoop
 
-                    Load BodyBase
+InitialBodyCopied,  Load BodyBase
                     Store DrawReadPointer
                     Load Length
                     Store DrawCount
@@ -158,13 +146,6 @@ TestDirectionRight, Load RequestedDirection
                     SkipCond 400
                     Jump RequestDirection
                     Jump DirectionIsValid
-/ TestAdvance ya no se usa (el 5 es invalido); se conserva para no mover
-/ las direcciones de memoria del resto del programa.
-TestAdvance,        Load RequestedDirection
-                    Subt AdvanceCommand
-                    SkipCond 400
-                    Jump RequestDirection
-                    JumpI ReadCommand
 
 / No permite un giro de 180 grados cuando el cuerpo tiene mas de un segmento.
 DirectionIsValid,   Load Length
@@ -500,25 +481,25 @@ Three,              DEC 3
 Sixteen,            DEC 16
 Fifteen,            DEC 15
 BoardCells,         DEC 256
-/ Antiguo comando de avance; ya no se usa (se conserva por las direcciones).
-AdvanceCommand,     DEC 5
 DirectionUp,        DEC 1
 DirectionDown,      DEC 2
 DirectionLeft,      DEC 3
 DirectionRight,     DEC 4
+/ Serpiente inicial: InitialLength debe coincidir con las DEC de InitialBody.
+/ Posiciones contiguas, de cola a cabeza; la cabeza debe mirar a la derecha.
 InitialLength,      DEC 3
-InitialTail,        DEC 119
-InitialMiddle,      DEC 120
-InitialHead,        DEC 121
+InitialBodyBase,    ADR InitialBody
+InitialBody,        DEC 119
+                    DEC 120
+                    DEC 121
 BackgroundColor,    HEX 0000
 SnakeColor,         HEX 03E0
 FoodColor,          HEX 7C00
 DisplayBase,        HEX 0F00
-/ BodyBase apunta al primer elemento de BodyStorage.
-BodyBase,           HEX 01B0
-/ FoodSequenceBase apunta a la etiqueta FoodSequence al final.
-/ Si agregas instrucciones antes de los datos, vuelve a verificar ambas bases.
-FoodSequenceBase,   HEX 02B0
+/ ADR guarda la direccion de la etiqueta: los punteros se ajustan solos
+/ aunque se agreguen o quiten instrucciones antes de las tablas.
+BodyBase,           ADR BodyStorage
+FoodSequenceBase,   ADR FoodSequence
 
 / VARIABLES PRINCIPALES:
 / Length = segmentos actuales; CurrentDirection = rumbo activo.
@@ -526,7 +507,7 @@ FoodSequenceBase,   HEX 02B0
 / FoodPosition/FoodIndex = comida actual e indice en la lista.
 / Score/GameState/AteFood = puntaje, motivo final y si el avance comio.
 / Scan* y Shift* son punteros/contadores temporales para revisar o mover
-/ BodyStorage. Draw* y Clear* controlan el display.
+/ BodyStorage. Draw* controlan el display. Initial* copian InitialBody.
 Length,             DEC 0
 CurrentDirection,   DEC 0
 RequestedDirection, DEC 0
@@ -541,8 +522,6 @@ AteFood,            DEC 0
 PositionRemainder,  DEC 0
 HeadRow,            DEC 0
 HeadColumn,         DEC 0
-ClearPointer,       DEC 0
-ClearCount,         DEC 0
 DisplayPointer,     DEC 0
 DrawPosition,       DEC 0
 DrawColor,          DEC 0
@@ -555,9 +534,10 @@ ShiftSource,        DEC 0
 ShiftDestination,   DEC 0
 ShiftCount,         DEC 0
 FoodPointer,        DEC 0
+InitialReadPointer, DEC 0
+InitialCount,       DEC 0
 
-/ Reserva 256 celdas para el cuerpo (01B0..02AF).
-/ BodyBase debe coincidir con la direccion de esta primera DEC.
+/ Reserva 256 celdas para el cuerpo; BodyBase apunta aqui mediante ADR.
 BodyStorage,        DEC 0
                     DEC 0
                     DEC 0
@@ -815,8 +795,8 @@ BodyStorage,        DEC 0
                     DEC 0
                     DEC 0
 
-/ Secuencia determinista de 256 celdas (02B0..03AF), una por cada posicion.
-/ FoodSequenceBase debe apuntar a la primera DEC. La primera comida (122)
+/ Secuencia determinista de 256 celdas, una por cada posicion.
+/ FoodSequenceBase apunta aqui mediante ADR. La primera comida (122)
 / esta delante de la cabeza inicial. Para usar solo primos, actualiza esta
 / lista y los dos wraps con BoardCells (AdvanceFoodIndex/FoodCellOccupied).
 FoodSequence,       DEC 122

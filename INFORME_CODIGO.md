@@ -39,8 +39,9 @@ MARIE tiene un acumulador (`AC`). Casi todas las operaciones cargan un valor all
 | `JnS R` | Llama a la subrutina `R`: guarda la dirección de retorno en la primera palabra de `R` y continúa en la siguiente. |
 | `JumpI R` | Regresa de una subrutina usando la dirección de retorno guardada por `JnS`. |
 | `DEC` / `HEX` | Declara una palabra de memoria decimal o hexadecimal. |
+| `ADR X` | Declara una palabra que contiene la **dirección** de la etiqueta `X`; el ensamblador la calcula. |
 
-Por esto cada rutina llamada con `JnS`, por ejemplo `ClearDisplay`, empieza con `HEX 0000`: esa celda no contiene lógica; es el espacio donde MARIE guarda la dirección a la que debe volver al ejecutar `JumpI ClearDisplay`.
+Por esto cada rutina llamada con `JnS`, por ejemplo `DrawCell`, empieza con `HEX 0000`: esa celda no contiene lógica; es el espacio donde MARIE guarda la dirección a la que debe volver al ejecutar `JumpI DrawCell`.
 
 ## 3. Modelo de memoria y representación del juego
 
@@ -58,7 +59,7 @@ Para pintar una posición `p`, el programa escribe el color en `0F00 + p`. La ru
 
 ### Cuerpo de la serpiente
 
-El cuerpo se guarda de cola a cabeza en `BodyStorage`, un bloque de 256 palabras que empieza en `01B0`. `BodyBase` apunta al primer elemento y `HeadPosition` guarda aparte la posicion de la cabeza:
+El cuerpo se guarda de cola a cabeza en `BodyStorage`, un bloque de 256 palabras que con el código actual empieza en `019F`. `BodyBase` (`ADR BodyStorage`) apunta al primer elemento y `HeadPosition` guarda aparte la posicion de la cabeza:
 
 ```text
 BodyStorage[0] = cola
@@ -71,7 +72,7 @@ Al moverse sin comer, el programa desplaza los segmentos una posicion hacia la c
 
 ### Secuencia de alimento
 
-`FoodSequence` ocupa 256 palabras desde `02B0` y contiene cada posicion del tablero una vez. `FoodIndex` elige el candidato; `PlaceFood` avanza por la lista circular hasta encontrar una celda libre. La tabla generada comienza en la posicion 122, delante de la cabeza inicial.
+`FoodSequence` ocupa 256 palabras (con el código actual, desde `029F`; `FoodSequenceBase` usa `ADR FoodSequence`) y contiene cada posicion del tablero una vez. `FoodIndex` elige el candidato; `PlaceFood` avanza por la lista circular hasta encontrar una celda libre. La tabla generada comienza en la posicion 122, delante de la cabeza inicial.
 
 La comida se pinta automáticamente al comenzar y, después de comer, `MoveAfterEating` llama a `PlaceFood` para colocar la siguiente. No se necesita un comando para generar comida.
 
@@ -79,14 +80,13 @@ La comida se pinta automáticamente al comenzar y, después de comer, `MoveAfter
 
 `ORG 000` indica que el programa empieza en la dirección de memoria cero. `Main` realiza la preparación inicial:
 
-1. No llama a `ClearDisplay`, evitando recorrer las 256 celdas al arrancar.
-2. Carga la longitud inicial (`3`) en `Length` y establece `CurrentDirection` en derecha (`4`).
-3. Inicializa `Score`, `GameState` y `FoodIndex` en cero.
-4. Llama a `InitializeSnake`, que registra y pinta los tres segmentos iniciales.
-5. Llama a `PlaceFood`, que ubica y pinta la comida inicial automáticamente.
-6. Muestra el puntaje inicial (`0`).
+1. Carga la longitud inicial (`InitialLength = 3`) en `Length` y establece `CurrentDirection` en derecha (`4`).
+2. Inicializa `Score`, `GameState` y `FoodIndex` en cero.
+3. Llama a `InitializeSnake`, que copia la tabla `InitialBody` al cuerpo y pinta los segmentos iniciales.
+4. Llama a `PlaceFood`, que ubica y pinta la comida inicial automáticamente.
+5. Muestra el puntaje inicial (`0`).
 
-La rutina `ClearDisplay` y sus variables siguen definidas, pero `Main` no la llama. Se conservan junto con `DisplayLayoutPad` para mantener las direcciones fijas de las zonas de datos sin ejecutar el bucle de limpieza.
+El tablero no se limpia al arrancar: el display empieza en negro al ensamblar, por lo que basta con volver a ensamblar para empezar una partida limpia.
 
 Después entra en `TurnStart`, el bucle principal. `ReadCommand` espera comandos: `1` arriba, `2` abajo, `3` izquierda y `4` derecha. Cada dirección válida fija el rumbo y avanza una casilla en ese mismo turno. Cada avance sigue este orden:
 
@@ -106,32 +106,49 @@ volver a iniciar otro turno
 
 Una colisión no vuelve al bucle: las rutinas de detección saltan a `FinishGame`, muestran el motivo y el puntaje final, y ejecutan `Halt`.
 
-## 5. Rutina `ClearDisplay`
+## 5. Direcciones de las tablas (`ADR`)
 
-Su responsabilidad es borrar todo el tablero.
+El programa accede a sus dos tablas grandes mediante punteros: `BodyBase` para `BodyStorage` e `InitialBodyBase`/`FoodSequenceBase` para las tablas de valores iniciales y de comida. Los tres punteros se declaran con `ADR`:
 
-La rutina está definida en el archivo, pero no se ejecuta al iniciar porque `Main` no la llama. Si se ejecutara, recorrería las 256 celdas.
+```text
+InitialBodyBase,    ADR InitialBody
+BodyBase,           ADR BodyStorage
+FoodSequenceBase,   ADR FoodSequence
+```
 
-- `ClearPointer` comienza con `DisplayBase` (`0F00`).
-- `ClearCount` comienza con `BoardCells` (`256`).
-- En cada iteración, `StoreI ClearPointer` escribe `BackgroundColor` en la dirección que señala el puntero.
-- Luego incrementa el puntero y decrementa el contador.
-- Cuando el contador llega a cero, `SkipCond 400` hace que el flujo salte a `JumpI ClearDisplay`, el retorno de la subrutina.
+`ADR X` guarda la dirección de la etiqueta `X`, calculada por el ensamblador. Por eso se pueden agregar o quitar instrucciones antes de las tablas sin recalcular ninguna dirección: las tablas se desplazan y los punteros las siguen.
 
-Es el patrón de recorrido secuencial más básico del programa: **puntero + contador**.
+Antes, estos punteros eran constantes escritas a mano (`HEX 01B0` y `HEX 02B0`). Para que no dejaran de coincidir, el código conservaba relleno sin usar: la rutina `ClearDisplay` (que `Main` no llamaba), sus variables `ClearPointer` y `ClearCount`, la palabra `DisplayLayoutPad`, el bloque `TestAdvance` y la constante `AdvanceCommand` del antiguo comando `5`. Con `ADR` ese relleno se eliminó (27 palabras) y las tablas pasaron a `019F` y `029F`.
+
+La única dirección fija que queda es `DisplayBase = 0F00`, que no es una etiqueta del programa sino la zona de memoria que MARIE.js usa como pantalla.
 
 ## 6. Rutina `InitializeSnake`
 
-Primero guarda los valores iniciales `119`, `120` y `121` en las tres primeras posiciones de `BodyStorage`.
+La serpiente inicial se describe con dos datos: `InitialLength` y la tabla `InitialBody`, que tiene una `DEC` por segmento, de cola a cabeza:
 
 ```text
-BodyStorage[0] = InitialTail   = 119
-BodyStorage[1] = InitialMiddle = 120
-BodyStorage[2] = InitialHead   = 121
-HeadPosition   = 121
+InitialLength,      DEC 3
+InitialBodyBase,    ADR InitialBody
+InitialBody,        DEC 119   / cola
+                    DEC 120
+                    DEC 121   / cabeza
 ```
 
-`BodyWritePointer` guarda la direccion del espacio que se escribe. `StoreI BodyWritePointer` almacena cada posicion indirectamente.
+`InitializeSnake` copia `Length` valores de `InitialBody` a `BodyStorage` con el patrón **puntero + contador**:
+
+- `InitialReadPointer` comienza en `InitialBodyBase` y `BodyWritePointer` en `BodyBase`.
+- `InitialCount` comienza en `Length`.
+- En cada iteración, `LoadI InitialReadPointer` lee un segmento, `StoreI BodyWritePointer` lo guarda en el cuerpo y `Store HeadPosition` lo copia también a la cabeza (`StoreI` no modifica `AC`).
+- Luego avanzan ambos punteros y disminuye el contador. Cuando llega a cero, `SkipCond 400` lleva a `InitialBodyCopied`.
+
+Como el último valor copiado es la cabeza, al terminar queda:
+
+```text
+BodyStorage[0..2] = 119, 120, 121
+HeadPosition      = 121
+```
+
+Para cambiar la longitud o la posición inicial basta con editar `InitialLength` y la tabla `InitialBody`; la rutina no se modifica.
 
 Despues pinta los segmentos. `DrawReadPointer` empieza en `BodyBase` y `DrawCount` en `Length`. El bucle lee cada posicion mediante `LoadI DrawReadPointer`, la deja en `DrawPosition`, selecciona `SnakeColor` y llama a `DrawCell`.
 
@@ -163,7 +180,7 @@ El usuario puede escribir uno de estos comandos:
 | 3 | Izquierda |
 | 4 | Derecha |
 
-Cada comando `1`–`4` válido actualiza `CurrentDirection` y `AcceptDirection` retorna desde `ReadCommand` (`JumpI ReadCommand`), así que en ese mismo turno el flujo calcula y realiza exactamente un avance. Cualquier otro valor (incluido `5`) vuelve a `RequestDirection` sin mover la serpiente. `TestAdvance` y `AdvanceCommand` quedan en el código sin usarse, solo para no desplazar las direcciones de memoria.
+Cada comando `1`–`4` válido actualiza `CurrentDirection` y `AcceptDirection` retorna desde `ReadCommand` (`JumpI ReadCommand`), así que en ese mismo turno el flujo calcula y realiza exactamente un avance. Cualquier otro valor (incluido `5`) vuelve a `RequestDirection` sin mover la serpiente.
 
 ### Validación de comandos
 
@@ -225,7 +242,7 @@ La posición se actualiza según la dirección:
 
 Antes de efectuar cada movimiento se comprueba el borde correspondiente. Si se intenta cruzarlo, el control pasa a `WallCollision` y no se modifica el cuerpo.
 
-Para un efecto tipo Pac-Man, cambia los cuatro saltos a `WallCollision` en `CalculateNextHead` para asignar la posicion equivalente del lado opuesto: arriba `240 + HeadColumn`, abajo `HeadColumn`, izquierda `fila * 16 + 15` y derecha `fila * 16`. Cambiar solo `WallCollision` no sirve porque la posicion invalida se evita antes de llegar ahi.
+Para un efecto tipo Pac-Man, cambia los cuatro saltos a `WallCollision` en `CalculateNextHead` para asignar la posicion equivalente del lado opuesto: arriba `240 + HeadColumn`, abajo `HeadColumn`, izquierda `fila * 16 + 15` y derecha `fila * 16`. Cambiar solo `WallCollision` no sirve porque la posicion invalida se evita antes de llegar ahi. Las instrucciones extra que agregue ese cambio no obligan a recalcular direcciones, porque los punteros a las tablas usan `ADR`.
 
 ### Saber si se comió
 
@@ -318,9 +335,9 @@ Las constantes declaran valores que no cambian durante la ejecución.
 | Grupo | Nombres | Finalidad |
 |---|---|---|
 | Números base | `Zero`, `One`, `Two`, `Three`, `Sixteen`, `Fifteen`, `BoardCells` | Evitan literales repetidos y permiten cálculos. |
-| Dirección y avance | `DirectionUp`, `DirectionDown`, `DirectionLeft`, `DirectionRight`, `AdvanceCommand` | Códigos 1–4: cada uno fija el rumbo y avanza una casilla. `AdvanceCommand` (5) ya no se usa. |
-| Estado inicial | `InitialLength`, `InitialTail`, `InitialMiddle`, `InitialHead` | Describen el estado de partida. |
-| Colores y bases | `BackgroundColor`, `SnakeColor`, `FoodColor`, `DisplayBase`, `BodyBase`, `FoodSequenceBase` | Configuran pantalla y zonas de memoria. |
+| Dirección | `DirectionUp`, `DirectionDown`, `DirectionLeft`, `DirectionRight` | Códigos 1–4: cada uno fija el rumbo y avanza una casilla. |
+| Estado inicial | `InitialLength`, `InitialBodyBase`, tabla `InitialBody` | Longitud y segmentos de partida (de cola a cabeza). |
+| Colores y bases | `BackgroundColor`, `SnakeColor`, `FoodColor`, `DisplayBase`, `BodyBase`, `FoodSequenceBase` | Configuran pantalla y zonas de memoria. Las bases de tablas usan `ADR`; `DisplayBase` es fija (`0F00`). |
 
 Las demás etiquetas son variables modificables. Su función puede agruparse así:
 
@@ -330,19 +347,30 @@ Las demás etiquetas son variables modificables. Su función puede agruparse as�
 | Entrada | `RequestedDirection`, `OppositeDirection` | Validación de la acción del usuario. |
 | Coordenadas | `NewHeadPosition`, `PositionRemainder`, `HeadRow`, `HeadColumn` | Cálculo del próximo movimiento. |
 | Dibujo | `DisplayPointer`, `DrawPosition`, `DrawColor`, `DrawReadPointer`, `DrawCount` | Parámetros y contadores para la pantalla. |
-| Recorridos | `ClearPointer`, `ClearCount`, `BodyWritePointer`, `ScanPointer`, `ScanCount`, `ShiftSource`, `ShiftDestination`, `ShiftCount`, `FoodPointer` | Punteros y contadores temporales. |
+| Recorridos | `InitialReadPointer`, `InitialCount`, `BodyWritePointer`, `ScanPointer`, `ScanCount`, `ShiftSource`, `ShiftDestination`, `ShiftCount`, `FoodPointer` | Punteros y contadores temporales. |
 
 En ensamblador no existen variables locales automáticas. Estas variables temporales son globales y se reutilizan, por lo que las subrutinas están diseñadas para ejecutarse una a la vez, no de forma concurrente.
 
 ## 16. Reserva de memoria
 
-### `BodyStorage` (`BodyBase = 01B0`)
+Mapa de memoria con el código actual:
 
-El cuerpo utiliza 256 palabras desde `01B0` hasta `02AF`. `DisplayLayoutPad`, la rutina `ClearDisplay` conservada sin llamarse y sus dos variables mantienen las direcciones de memoria esperadas sin usar directivos `ORG` adicionales. En cada turno solo las primeras `Length` posiciones contienen el cuerpo. `MoveWithoutFood` desplaza esos valores y `MoveAfterEating` añade uno al final.
+| Zona | Direcciones |
+|---|---|
+| Código, constantes y variables | `0000`–`019E` |
+| `BodyStorage` | `019F`–`029E` |
+| `FoodSequence` | `029F`–`039E` |
+| Display | `0F00`–`0FFF` |
+
+Las direcciones de las dos tablas dependen del tamaño del código anterior. No hace falta mantenerlas fijas, porque `BodyBase` y `FoodSequenceBase` se calculan con `ADR`.
+
+### `BodyStorage`
+
+El cuerpo utiliza 256 palabras. En cada turno solo las primeras `Length` posiciones contienen el cuerpo. `MoveWithoutFood` desplaza esos valores y `MoveAfterEating` añade uno al final.
 
 ### `FoodSequence` (256 valores)
 
-La tabla ocupa 256 palabras desde `02B0` hasta `03AF` y contiene cada posicion del tablero una vez. `py -3 scripts\generar_comida.py` crea `scripts\comida.txt` con las 256 instrucciones `DEC`; copia los valores para reemplazar las instrucciones de la tabla, conservando la etiqueta `FoodSequence`. La primera posicion es 122 para que la comida aparezca delante de la cabeza inicial. `py -3 scripts\generar_numeros.py` genera solo 50 valores y no reemplaza directamente esta tabla.
+La tabla ocupa 256 palabras y contiene cada posicion del tablero una vez. `py -3 scripts\generar_comida.py` crea `scripts\comida.txt` con las 256 instrucciones `DEC`; copia los valores para reemplazar las instrucciones de la tabla, conservando la etiqueta `FoodSequence`. La primera posicion es 122 para que la comida aparezca delante de la cabeza inicial. `py -3 scripts\generar_numeros.py` genera solo 50 valores y no reemplaza directamente esta tabla.
 
 ## 17. Ejemplo de un turno inicial
 

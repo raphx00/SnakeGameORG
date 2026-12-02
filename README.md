@@ -8,7 +8,7 @@ El tablero usa memoria de display 0F00..0FFF, con posiciones fila * 16 + columna
 - 03E0: serpiente verde.
 - 7C00: alimento rojo.
 
-La serpiente empieza con tres segmentos en (7,7), (7,8) y (7,9), de cola a cabeza, y direccion derecha. `BodyStorage` conserva el cuerpo y `HeadPosition` la posicion de la cabeza. El primer alimento aparece delante de la cabeza en (7,10); los siguientes se calculan automaticamente.
+La serpiente empieza con tres segmentos en (7,7), (7,8) y (7,9), de cola a cabeza (tabla `InitialBody`), y direccion derecha. `BodyStorage` conserva el cuerpo y `HeadPosition` la posicion de la cabeza. El primer alimento aparece delante de la cabeza en (7,10); los siguientes se calculan automaticamente.
 
 Los comandos son `1` arriba, `2` abajo, `3` izquierda y `4` derecha. Cada turno se ingresa una direccion y la serpiente avanza una celda en esa direccion. Cualquier otro valor (por ejemplo `5` o `9`) se rechaza y se pide otro sin mover la serpiente; tambien se rechaza el giro de 180 grados cuando la serpiente tiene mas de una celda. La comida aparece al iniciar y, cada vez que se come, el programa coloca otra automaticamente; no hay que presionar una tecla para generarla. Al detenerse el programa, los dos ultimos valores de salida son GameState y el puntaje final: 1 significa pared, 2 cuerpo propio y 3 tablero completo.
 
@@ -59,8 +59,26 @@ Ejecuta `py -3 scripts\generar_comida.py` para crear `scripts\comida.txt` con la
 
 `py -3 scripts\generar_numeros.py` crea una lista de 50 candidatos como ejemplo; no la pegues sola en `FoodSequence`, porque el juego recorre 256 posiciones.
 
-## Cambio en la limpieza del tablero
+## Cambiar la serpiente inicial
 
-`Main` ya no llama a `ClearDisplay`, asi que se evita recorrer las 256 celdas al arrancar. Al quitar la rutina completa, las direcciones de los datos se desplazaron 21 palabras, aunque `FoodSequenceBase` seguia apuntando a `02B0`. Por eso se leia el valor 20 de la tabla en vez del 122 inicial, y la comida aparecia en la fila 1, columna 4. El ensamblador de MARIE.js dio error de sintaxis al intentar fijar esas ubicaciones con `ORG 01B0` y `ORG 02B0`. Para conservar el mapa de memoria sin ejecutar la limpieza, la rutina `ClearDisplay`, sus variables y una palabra de alineacion se mantienen en el codigo, pero `Main` no la llama.
+La serpiente inicial se define en la tabla `InitialBody`, una `DEC` por segmento de cola a cabeza, y en `InitialLength`, que debe coincidir con la cantidad de `DEC`. Por ejemplo, para empezar con 5 segmentos:
 
-La primera comida vuelve a ser `122`, fila 7, columna 10; `BodyStorage` queda en `01B0` y `FoodSequence` en `02B0`. El display ya no se limpia automaticamente, asi que ensambla de nuevo para empezar una partida limpia.
+```text
+InitialLength,      DEC 5
+InitialBodyBase,    ADR InitialBody
+InitialBody,        DEC 117
+                    DEC 118
+                    DEC 119
+                    DEC 120
+                    DEC 121
+```
+
+No hay que modificar `InitializeSnake`: copia `Length` valores de la tabla y toma el ultimo como cabeza. Las posiciones deben ser contiguas, la cabeza debe quedar a la derecha porque la direccion inicial es derecha, y la serpiente no debe tapar la primera comida (`122`).
+
+## Direcciones de memoria y `ADR`
+
+Los punteros a las tablas se declaran con la directiva `ADR`, que guarda la direccion de una etiqueta: `BodyBase` es `ADR BodyStorage`, `FoodSequenceBase` es `ADR FoodSequence` e `InitialBodyBase` es `ADR InitialBody`. El ensamblador calcula esas direcciones, asi que se pueden agregar o quitar instrucciones sin recalcular nada.
+
+Antes eran constantes fijas (`HEX 01B0` y `HEX 02B0`). Cuando se quito `ClearDisplay`, los datos se desplazaron 21 palabras y `FoodSequenceBase` seguia apuntando a `02B0`, por lo que la primera comida aparecia en la fila 1, columna 4 en vez de en `122`. MARIE.js solo acepta un `ORG` al inicio del archivo, asi que tampoco se podian fijar las tablas con `ORG 01B0` y `ORG 02B0`. Por eso se mantenia codigo sin usar como relleno. Con `ADR` ese relleno se elimino: `ClearDisplay` y sus variables, `DisplayLayoutPad`, `TestAdvance` y `AdvanceCommand`.
+
+Con el codigo actual, `BodyStorage` esta en `019F..029E` y `FoodSequence` en `029F..039E`. Al ensamblar se puede comprobar en la tabla de simbolos que `BodyBase` y `FoodSequenceBase` contienen esas direcciones. El display no se limpia al arrancar, asi que ensambla de nuevo para empezar una partida limpia.

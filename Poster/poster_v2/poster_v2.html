@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Snake en MARIE — Póster v2</title>
+<!--
+  Póster v2 (landscape 4:3, una página). Se genera el PDF con Chrome/Edge headless:
+  chrome.exe --headless=new --disable-gpu --no-pdf-header-footer --virtual-time-budget=3000
+             --print-to-pdf="..\Poster_Snake_MARIE_v2.pdf" "file:///<ruta>/poster_v2.html"
+  (msedge.exe acepta los mismos parámetros). Abrir con #dbg al final de la URL para medir desbordes.
+  Los tableros 16x16 se dibujan con la función board() al final (SVG generado en el navegador).
+  Todos los datos fueron verificados contra Snake.mas.
+-->
+<style>
+  @page { size: 1600px 1200px; margin: 0; }
+  :root{
+    --dk:#13271d; --dk2:#1d3a2b; --lime:#b9ee5b; --lime2:#d9f7a6;
+    --panel:#e8efe2; --panel2:#f3f7ef; --ink:#17241c; --muted:#56665b; --line:#cfdac8;
+    --snake:#2fd14a; --food:#ef3b3b; --bg:#060a07;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:1600px;height:1200px;background:#fff;color:var(--ink);
+    font-family:"Segoe UI","Helvetica Neue",Arial,sans-serif;font-size:13.5px;line-height:1.38;
+    -webkit-print-color-adjust:exact;print-color-adjust:exact;overflow:hidden}
+  .poster{width:1600px;height:1200px;display:flex;flex-direction:column}
+  /* ---------- Encabezado ---------- */
+  header{background:var(--dk);color:#fff;height:146px;flex-shrink:0;display:grid;
+    grid-template-columns:170px 1fr 170px;align-items:center;padding:0 34px;position:relative}
+  header:after{content:"";position:absolute;left:0;right:0;bottom:0;height:5px;background:var(--lime)}
+  .logo-ph{width:138px;height:96px;border:2px dashed var(--lime);border-radius:8px;display:flex;
+    align-items:center;justify-content:center;color:var(--lime);font-weight:700;font-size:15px;text-align:center}
+  .title{text-align:center}
+  .kicker{color:var(--lime);font-weight:700;letter-spacing:.14em;font-size:12px;text-transform:uppercase}
+  .title h1{font-size:48px;line-height:1;font-weight:900;letter-spacing:.01em;margin:0 0 4px}
+  .title h1 span{color:var(--lime)}
+  .title .sub{font-size:15px;color:#dfe9da}
+  .title .authors{font-size:16.5px;color:var(--lime);font-weight:600;margin-top:2px}
+  .title .aff{font-size:13px;color:#b9c8b3}
+  .deco{justify-self:end}
+  /* ---------- Cuerpo ---------- */
+  main{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1.02fr 1.12fr;gap:26px;padding:16px 30px 10px}
+  .col{display:flex;flex-direction:column;gap:11px;min-height:0}
+  .sec{display:flex;flex-direction:column;gap:7px}
+  .sec h2{background:var(--dk);color:#fff;font-size:19px;font-weight:700;padding:5px 14px;
+    border-radius:10px 10px 0 0;display:flex;gap:10px;align-items:baseline;border-bottom:3px solid var(--lime)}
+  .sec h2 b{color:var(--lime);font-size:15px}
+  .sec h3{font-size:13px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--dk2)}
+  p{margin:0}
+  .muted{color:var(--muted)}
+  code,.mono{font-family:Consolas,"Cascadia Mono","Courier New",monospace;font-size:.95em}
+  .fig{display:flex;flex-direction:column;gap:3px}
+  .cap{font-size:11.5px;color:var(--muted);font-style:italic}
+  .cap b{font-style:normal;color:var(--ink)}
+  /* intro */
+  .bul{display:grid;grid-template-columns:30px 1fr;gap:8px;align-items:start}
+  .bul svg{width:28px;height:28px}
+  .goal{background:var(--panel);border-left:5px solid var(--dk2);padding:6px 10px;border-radius:4px}
+  /* chips */
+  .chips{display:flex;flex-direction:column;gap:6px}
+  .chip{display:grid;grid-template-columns:22px 52px 1fr;gap:7px;align-items:center;font-size:13px}
+  .sw{width:22px;height:22px;border-radius:4px;border:1px solid #9aa79c}
+  .hex{font-family:Consolas,monospace;font-weight:700}
+  .formula{background:var(--dk);color:#fff;border-radius:8px;padding:7px 10px;font-size:14px;text-align:center}
+  .formula b{color:var(--lime)}
+  /* controles */
+  .keys{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .key{background:var(--panel);border-radius:8px;padding:4px 8px;border-bottom:3px solid #b9c7b2;display:flex;align-items:center;gap:7px;justify-content:center}
+  .key .n{font-size:24px;font-weight:900;line-height:1.1;background:var(--dk);color:var(--lime);border-radius:5px;padding:0 8px}
+  .key .a{font-size:20px;color:var(--dk2);line-height:1;font-weight:700}
+  .key .t{font-size:12.5px;color:var(--ink);font-weight:600}
+  .note{font-size:12.5px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:5px 9px}
+  /* tablas */
+  table{border-collapse:collapse;width:100%;font-size:12px}
+  th{background:var(--dk2);color:#fff;text-align:left;padding:3px 6px;font-weight:600}
+  td{padding:2.2px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+  tr:nth-child(even) td{background:var(--panel2)}
+  .nw{white-space:nowrap}
+  td.ok{color:#178a2c;font-weight:900;text-align:center;font-size:14px}
+  .tag{display:inline-block;padding:0 5px;border-radius:4px;background:var(--lime2);font-weight:700;font-family:Consolas,monospace}
+  .tag.r{background:#ffd9d6}
+  /* memoria */
+  .strip{display:flex;gap:2px;font-family:Consolas,monospace;font-size:10.5px;align-items:center;justify-content:center;flex-wrap:wrap}
+  .strip span{border:1px solid #9bb08f;background:#eef6e6;padding:0 2px;border-radius:3px;min-width:24px;text-align:center}
+  .strip span.t{background:#c9e8b5}
+  .strip span.h{background:var(--lime);border-color:#6f9a2c;font-weight:700}
+  .strip i{font-style:normal;color:var(--muted);font-size:10px;width:40px;text-align:right;font-family:"Segoe UI",Arial}
+  .cases{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .case{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:5px 6px 6px;display:flex;flex-direction:column;align-items:center;gap:3px}
+  .case h4{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--dk2);font-weight:800;align-self:flex-start}
+  .case .in{font-size:12px}
+  .case .res{font-size:11.5px;color:var(--muted);text-align:center;line-height:1.25}
+  .concl li{margin:0 0 4px 16px}
+  .concl li::marker{color:#4b8a1e}
+  .refs{font-size:11.8px;line-height:1.35}
+  .refs p{padding-left:22px;text-indent:-22px;margin-bottom:2px}
+  .out{font-family:Consolas,monospace;font-weight:700;background:var(--dk);color:var(--lime);padding:2px 8px;border-radius:5px}
+  .tl{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}
+  .stp{background:var(--panel2);border:1px solid var(--line);border-top:4px solid var(--snake);border-radius:6px;padding:3px 3px 4px;text-align:center;display:flex;flex-direction:column;gap:2px}
+  .stp.bad{border-top-color:#e0a400}.stp.end{border-top-color:var(--food)}
+  .stp .e{font-family:Consolas,monospace;font-weight:900;font-size:17px;line-height:1.1}
+  .stp .d{font-size:10.5px;line-height:1.2;color:var(--muted);flex:1}
+  .stp .o{font-family:Consolas,monospace;font-weight:700;font-size:12px;background:var(--dk);color:var(--lime);border-radius:4px}
+  .stp .o.x{background:transparent;color:#a0aaa2}
+  footer{background:var(--dk);color:#cfe0c8;height:30px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:0 34px;font-size:12.5px}
+  footer b{color:var(--lime)}
+</style>
+</head>
+<body>
+<div class="poster">
+<header>
+  <div class="logo-ph">[logo USFQ]</div>
+  <div class="title">
+    <h1>SNAKE <span>EN MARIE</span></h1>
+    <div class="sub">El clásico juego de Nokia, por turnos, en ensamblador de acumulador sobre el display 16 × 16 de MARIE.js</div>
+    <div class="authors">Pablo Galarza · Raphaela Cañadas · Vanessa Almagro</div>
+    <div class="aff">Universidad San Francisco de Quito — Organización de Computadores</div>
+  </div>
+  <div class="deco" id="deco"></div>
+</header>
+
+<main>
+<!-- ================= COLUMNA 1 ================= -->
+<div class="col">
+  <section class="sec">
+    <h2>Introducción</h2>
+    <div class="bul">
+      <svg viewBox="0 0 28 28"><rect x="1" y="1" width="26" height="26" rx="5" fill="#13271d"/><rect x="5" y="13" width="5" height="5" fill="#2fd14a"/><rect x="10" y="13" width="5" height="5" fill="#2fd14a"/><rect x="15" y="13" width="5" height="5" fill="#b9ee5b"/><rect x="20" y="8" width="4" height="4" fill="#ef3b3b"/></svg>
+      <p><b>Snake</b>: la serpiente recorre un tablero, come alimentos, crece una celda y suma 1 punto; pierde si choca con una pared o consigo misma.</p>
+    </div>
+    <div class="bul">
+      <svg viewBox="0 0 28 28"><rect x="5" y="5" width="18" height="18" rx="3" fill="none" stroke="#13271d" stroke-width="2.4"/><rect x="10" y="10" width="8" height="8" fill="#b9ee5b" stroke="#13271d" stroke-width="1.5"/><path d="M9 1v4M14 1v4M19 1v4M9 23v4M14 23v4M19 23v4M1 9h4M1 14h4M1 19h4M23 9h4M23 14h4M23 19h4" stroke="#13271d" stroke-width="2"/></svg>
+      <p><b>El reto</b>: MARIE trabaja con un solo <b>acumulador</b>, un repertorio mínimo de instrucciones y 4K palabras de memoria; no hay arreglos, multiplicación ni lectura de teclado en tiempo real.</p>
+    </div>
+    <div class="bul">
+      <svg viewBox="0 0 28 28"><circle cx="14" cy="14" r="11" fill="none" stroke="#13271d" stroke-width="2.4"/><path d="M14 7v7l5 3" stroke="#4b8a1e" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg>
+      <p><b>Solución</b>: una versión <b>por turnos</b>: cada <code>INPUT</code> es una dirección y la serpiente avanza una celda.</p>
+    </div>
+    <p class="goal"><b>Objetivo:</b> implementar Snake completo en ensamblador MARIE (movimiento, crecimiento, alimento, puntaje, colisiones y display) y demostrarlo con las pruebas mínimas del enunciado.</p>
+  </section>
+
+  <section class="sec">
+    <h2>Materiales</h2>
+    <div class="fig">
+      <div style="display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center">
+        <div id="figInit"></div>
+        <div style="display:flex;flex-direction:column;gap:9px">
+          <div><b>MARIE.js</b> (marie.js.org): simulador con pestaña <i>Display</i> de 16 × 16 píxeles mapeada en <code>0F00–0FFF</code>.</div>
+          <div class="chips">
+            <div class="chip"><div class="sw" style="background:#000"></div><span class="hex">0000</span>fondo (negro)</div>
+            <div class="chip"><div class="sw" style="background:var(--snake)"></div><span class="hex">03E0</span>serpiente (verde)</div>
+            <div class="chip"><div class="sw" style="background:var(--food)"></div><span class="hex">7C00</span>alimento (rojo)</div>
+          </div>
+          <div class="formula"><span style="white-space:nowrap">posición = <b>fila × 16 + col.</b></span><br><span style="font-size:12px;white-space:nowrap">celda = 0F00 + posición<br>ej. (7, 9) → 121 → 0F79</span></div>
+        </div>
+      </div>
+      <div class="cap"><b>Fig. 1.</b> Estado inicial real: cuerpo 119, 120, 121 (fila 7, columnas 7–9), dirección derecha, primer alimento en 122. Puntaje inicial: OUTPUT 0.</div>
+    </div>
+    <div class="fig">
+      <div id="figMem"></div>
+      <div class="cap"><b>Fig. 2.</b> Mapa de memoria. <code>BodyStorage</code> guarda el cuerpo de cola a cabeza; <code>HeadPosition</code> = BodyStorage[Length−1].</div>
+    </div>
+    <div class="bul" style="margin-top:2px">
+      <svg viewBox="0 0 28 28"><rect x="2" y="3" width="24" height="22" rx="4" fill="#13271d"/><path d="M7 10l4 4-4 4" stroke="#b9ee5b" stroke-width="2.4" fill="none"/><path d="M13 19h8" stroke="#b9ee5b" stroke-width="2.4"/></svg>
+      <p><b>Scripts Python</b> (<code>generar_comida.py</code>, <code>generar_numeros.py</code>) preparan solo <i>datos</i>: la tabla <code>FoodSequence</code> de 256 líneas <code>DEC</code> (cada celda una vez, empieza en 122). La lógica del juego está 100 % en MARIE.</p>
+    </div>
+  </section>
+
+  <section class="sec">
+    <h2>Referencias</h2>
+    <div class="refs">
+      <p>[1] L. Null y J. Lobur, <i>The Essentials of Computer Organization and Architecture</i>. Jones &amp; Bartlett Learning.</p>
+      <p>[2] MARIE.js — simulador de MARIE en el navegador. https://marie.js.org</p>
+      <p>[3] P. Galarza, R. Cañadas y V. Almagro, <i>SnakeGameORG</i> (código y documentación). https://github.com/raphx00/SnakeGameORG</p>
+    </div>
+  </section>
+</div>
+
+<!-- ================= COLUMNA 2 ================= -->
+<div class="col">
+  <section class="sec">
+    <h2>Metodología</h2>
+    <h3>Controles (uno por turno)</h3>
+    <div class="keys">
+      <div class="key"><div class="n">1</div><div class="a">↑</div><div class="t">Arriba</div></div>
+      <div class="key"><div class="n">2</div><div class="a">↓</div><div class="t">Abajo</div></div>
+      <div class="key"><div class="n">3</div><div class="a">←</div><div class="t">Izquierda</div></div>
+      <div class="key"><div class="n">4</div><div class="a">→</div><div class="t">Derecha</div></div>
+    </div>
+    <p class="note">Cada entrada 1–4 <b>fija la dirección y avanza una celda</b>. Otro valor (p. ej. 5 o 9) es inválido y se pide otra entrada sin mover; el giro de 180° se rechaza si <code>Length &gt; 1</code>.</p>
+    <div class="fig">
+      <div id="figFlow" style="width:392px;align-self:center"></div>
+      <div class="cap"><b>Fig. 3.</b> Diagrama de flujo del bucle principal <code>TurnStart</code> (nombres de subrutinas de <code>Snake.mas</code>). Al terminar: OUTPUT GameState, OUTPUT puntaje y HALT.</div>
+    </div>
+  </section>
+  <section class="sec">
+    <h2>Conclusiones</h2>
+    <ul class="concl">
+      <li><b>Logro:</b> Snake jugable en MARIE.js que cumple los requisitos y las 7 pruebas mínimas: 4 direcciones, crecimiento, puntaje, alimento libre y 3 finales.</li>
+      <li><b>Aprendizaje:</b> con direccionamiento indirecto (<code>LoadI/StoreI</code>), subrutinas <code>JnS/JumpI</code> y <code>SkipCond</code> se construyen arreglos, bucles y decisiones.</li>
+      <li><b>Limitaciones:</b> juego por turnos (sin tiempo real), alimento de una secuencia predefinida y tablero fijo de 16 × 16.</li>
+      <li><b>Mejoras:</b> alimento pseudoaleatorio en MARIE (p. ej. LFSR), niveles o paredes internas y mostrar el puntaje en el display.</li>
+    </ul>
+  </section>
+</div>
+
+<!-- ================= COLUMNA 3 ================= -->
+<div class="col">
+  <section class="sec">
+    <h2>Resultados</h2>
+    <div class="fig">
+      <div class="cases">
+        <div class="case"><h4>a) Sin comer</h4><div id="c1"></div>
+          <div class="strip"><i>antes</i><span class="t">119</span><span>120</span><span class="h">121</span></div>
+          <div class="strip"><i>después</i><span class="t">120</span><span>121</span><span class="h">137</span></div>
+          <div class="in">Entrada: <b>2</b> · Length 3</div>
+          <div class="res">Se borra la cola 119; la longitud se mantiene.</div></div>
+        <div class="case"><h4>b) Al comer</h4><div id="c2"></div>
+          <div class="strip"><i>antes</i><span class="t">119</span><span>120</span><span class="h">121</span></div>
+          <div class="strip"><i>después</i><span class="t">119</span><span>120</span><span>121</span><span class="h">122</span></div>
+          <div class="in">Entrada: <b>4</b> · Length 4</div>
+          <div class="res">La cola no avanza. OUTPUT 1; nuevo alimento en 105.</div></div>
+        <div class="case"><h4>c) Celda de la cola</h4><div id="c3"></div>
+          <div class="strip"><i>antes</i><span class="t">121</span><span>122</span><span>138</span><span class="h">137</span></div>
+          <div class="strip"><i>después</i><span class="t">122</span><span>138</span><span>137</span><span class="h">121</span></div>
+          <div class="in">Entradas: 4, 2, 3, <b>1</b></div>
+          <div class="res">La cabeza entra en 121, que la cola libera: válido.</div></div>
+      </div>
+      <div class="cap"><b>Fig. 4.</b> Movimiento: estado real tras la entrada en negrita (flecha = último paso; punteada = celda borrada). Cuerpo ordenado de <b>cola → cabeza</b>.</div>
+    </div>
+
+    <div class="fig">
+      <div class="cases">
+        <div class="case"><h4>Pared</h4><div id="e1"></div>
+          <div class="in">Entradas: 1 × 8</div>
+          <div class="res"><span class="tag">GameState 1</span><br>salida <span class="mono">0, 1, 0</span></div></div>
+        <div class="case"><h4>Cuerpo</h4><div id="e2"></div>
+          <div class="in">Entradas: 4, 1, 3, 2</div>
+          <div class="res"><span class="tag">GameState 2</span><br>salida <span class="mono">0, 1, 2, 2, 2</span></div></div>
+        <div class="case"><h4>Giro de 180°</h4><div id="e3"></div>
+          <div class="in">Entrada: 3 (rumbo →)</div>
+          <div class="res">Rechazado (Length &gt; 1): no se mueve.</div></div>
+      </div>
+      <div class="cap"><b>Fig. 5.</b> Fin por pared y por cuerpo (✕ = celda del choque) y giro de 180° rechazado. GameState 3 = tablero completo.</div>
+    </div>
+
+    <div class="fig">
+      <table>
+        <tr><th>#</th><th>Prueba mínima</th><th>Entradas</th><th>Resultado observado</th><th>✓</th></tr>
+        <tr><td>1</td><td>4 direcciones e inválida</td><td class="mono nw">9,2,3,1,4</td><td>9 rechazado; cabeza 137→136→120→121</td><td class="ok">✓</td></tr>
+        <tr><td>2</td><td>Sin comer, igual longitud</td><td class="mono nw">2</td><td>Cuerpo 120, 121, 137 · Length 3</td><td class="ok">✓</td></tr>
+        <tr><td>3</td><td>Come, crece, +1, alimento</td><td class="mono nw">4</td><td>Length 4 · OUTPUT 1 · alimento en 105</td><td class="ok">✓</td></tr>
+        <tr><td>4</td><td>Choque con pared</td><td class="mono nw">1 ×8</td><td>OUTPUT 1 (pared), 0 (puntaje) · HALT</td><td class="ok">✓</td></tr>
+        <tr><td>5</td><td>Choque con el cuerpo</td><td class="mono nw">4,1,3,2</td><td>OUTPUT 2 (cuerpo), 2 (puntaje) · HALT</td><td class="ok">✓</td></tr>
+        <tr><td>6</td><td>Giro de 180° rechazado</td><td class="mono nw">3</td><td>No avanza; pide otra entrada</td><td class="ok">✓</td></tr>
+        <tr><td>7</td><td>Celda que libera la cola</td><td class="mono nw">4,2,3,1</td><td>Cabeza en 121 (antigua cola); sigue</td><td class="ok">✓</td></tr>
+      </table>
+      <div class="cap"><b>Tabla 1.</b> Pruebas mínimas ejecutadas desde el estado inicial (nueva partida en cada prueba).</div>
+    </div>
+
+    <div class="fig">
+      <div class="tl">
+        <div class="stp"><div class="e">—</div><div class="d">inicio<br>alimento 122</div><div class="o">0</div></div>
+        <div class="stp"><div class="e">4</div><div class="d">come 122<br>alimento → 105</div><div class="o">1</div></div>
+        <div class="stp bad"><div class="e">9</div><div class="d">inválido<br>no se mueve</div><div class="o x">—</div></div>
+        <div class="stp"><div class="e">1</div><div class="d">sube<br>a 106</div><div class="o x">—</div></div>
+        <div class="stp bad"><div class="e">2</div><div class="d">180°<br>rechazado</div><div class="o x">—</div></div>
+        <div class="stp"><div class="e">3</div><div class="d">come 105<br>alimento → 2</div><div class="o">2</div></div>
+        <div class="stp"><div class="e">1 ×6</div><div class="d">89, 73, 57,<br>41, 25, 9</div><div class="o x">—</div></div>
+        <div class="stp end"><div class="e">1</div><div class="d">pared<br>fin</div><div class="o">1, 2</div></div>
+      </div>
+      <div class="cap"><b>Fig. 6.</b> Partida de ejemplo (una entrada por turno). Salida: <span class="out">0, 1, 2, 1, 2</span> = puntajes 0, 1, 2 + GameState 1 + puntaje final 2. PlaceFood salta 106 (ocupada).</div>
+    </div>
+  </section>
+
+</div>
+</main>
+<footer><span>Código, scripts y documentación: <b>github.com/raphx00/SnakeGameORG</b></span><span>Snake en MARIE · USFQ · Organización de Computadores</span></footer>
+</div>
+
+<script>
+/* ---------- Tablero 16x16 en SVG ---------- */
+const C={bg:'#060a07',grid:'#1f2d24',snake:'#2fd14a',tail:'#1c8f33',food:'#ef3b3b',lime:'#b9ee5b'};
+function rc(p){return [Math.floor(p/16),p%16];}
+function board(o){
+  const cs=o.cell||10, pad=o.pad||{t:16,b:16,l:4,r:4}, N=16, W=N*cs;
+  const ax=pad.l, ay=pad.t, w=W+pad.l+pad.r, h=W+pad.t+pad.b;
+  const cx=p=>ax+(p%16)*cs+cs/2, cy=p=>ay+Math.floor(p/16)*cs+cs/2;
+  let s=`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" font-family="Segoe UI,Arial">`;
+  s+=`<defs><marker id="ar${o.id}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto"><path d="M0,0L10,5L0,10z" fill="${C.lime}"/></marker></defs>`;
+  s+=`<rect x="${ax}" y="${ay}" width="${W}" height="${W}" fill="${C.bg}"/>`;
+  for(let i=1;i<N;i++){s+=`<line x1="${ax+i*cs}" y1="${ay}" x2="${ax+i*cs}" y2="${ay+W}" stroke="${C.grid}" stroke-width="0.6"/><line x1="${ax}" y1="${ay+i*cs}" x2="${ax+W}" y2="${ay+i*cs}" stroke="${C.grid}" stroke-width="0.6"/>`;}
+  if(o.axes){for(let i=0;i<N;i++){s+=`<text x="${ax+i*cs+cs/2}" y="${ay-4}" font-size="${cs*0.55}" text-anchor="middle" fill="#56665b">${i}</text><text x="${ax-4}" y="${ay+i*cs+cs*0.72}" font-size="${cs*0.55}" text-anchor="end" fill="#56665b">${i}</text>`;}}
+  const sq=(p,fill,extra='')=>{const [r,c]=rc(p);return `<rect x="${ax+c*cs+0.6}" y="${ay+r*cs+0.6}" width="${cs-1.2}" height="${cs-1.2}" fill="${fill}" ${extra}/>`;};
+  (o.ghost||[]).forEach(p=>{s+=sq(p,'none',`stroke="#d9f7a6" stroke-width="1.1" stroke-dasharray="2 1.5"`);});
+  if(o.food!=null) s+=sq(o.food,C.food);
+  const sn=o.snake||[];
+  sn.forEach((p,i)=>{const isH=i===sn.length-1,isT=i===0;
+    s+=sq(p,isT?C.tail:C.snake, isH?`stroke="#ffffff" stroke-width="1.4"`:'');});
+  if(o.nums){sn.forEach(p=>{s+=`<text x="${cx(p)}" y="${cy(p)+cs*0.2}" font-size="${cs*0.42}" text-anchor="middle" fill="#06210d" font-weight="700">${p}</text>`;});
+    if(o.food!=null) s+=`<text x="${cx(o.food)}" y="${cy(o.food)+cs*0.2}" font-size="${cs*0.42}" text-anchor="middle" fill="#fff" font-weight="700">${o.food}</text>`;}
+  (o.arrows||[]).forEach(a=>{const [x1,y1]=a.from!=null?[cx(a.from),cy(a.from)]:a.p1,[x2,y2]=a.to!=null?[cx(a.to),cy(a.to)]:a.p2;
+    s+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${C.lime}" stroke-width="1.8" marker-end="url(#ar${o.id})"/>`;});
+  (o.cross||[]).forEach(c=>{const [x,y]=c.p!=null?[cx(c.p),cy(c.p)]:c.xy;const d=cs*0.45;
+    s+=`<g stroke="#ffffff" stroke-width="${cs*0.42}" stroke-linecap="round"><line x1="${x-d}" y1="${y-d}" x2="${x+d}" y2="${y+d}"/><line x1="${x-d}" y1="${y+d}" x2="${x+d}" y2="${y-d}"/></g><g stroke="${C.food}" stroke-width="${cs*0.22}" stroke-linecap="round"><line x1="${x-d}" y1="${y-d}" x2="${x+d}" y2="${y+d}"/><line x1="${x-d}" y1="${y+d}" x2="${x+d}" y2="${y-d}"/></g>`;});
+  (o.labels||[]).forEach(l=>{const x=cx(l.p),y=cy(l.p);const n=l.n||2.6,fs=l.fs||10.5;const up=l.pos==='top';
+    const ty=up?y-n*cs:y+n*cs+fs*0.8; const tx=x+(l.dx||0);
+    s+=`<line x1="${x}" y1="${up?y-cs/2:y+cs/2}" x2="${tx}" y2="${up?ty+3:ty-fs*0.85}" stroke="${l.color||C.lime}" stroke-width="1.1"/>`;
+    s+=`<text x="${tx}" y="${ty}" font-size="${fs}" font-weight="700" text-anchor="${l.anchor||'middle'}" fill="${l.color||C.lime}">${l.t}</text>`;});
+  return s+'</svg>';
+}
+const put=(id,o)=>{o.id=id;document.getElementById(id).innerHTML=board(o);};
+const P3={t:3,b:3,l:3,r:3};
+put('figInit',{cell:15,axes:true,pad:{t:13,b:3,l:15,r:3},snake:[119,120,121],food:122,nums:true,
+  labels:[{p:119,t:'cola',pos:'bottom',n:2.4,dx:-8,fs:11.5},{p:121,t:'cabeza',pos:'bottom',n:2.4,dx:10,fs:11.5},{p:122,t:'alimento',pos:'top',n:2.4,dx:12,fs:11.5,color:'#ff7b7b'}]});
+put('c1',{cell:9.2,pad:P3,snake:[120,121,137],food:122,ghost:[119],arrows:[{from:121,to:137}],
+  labels:[{p:120,t:'cola',pos:'top',dx:-12},{p:137,t:'cabeza',pos:'bottom'}]});
+put('c2',{cell:9.2,pad:P3,snake:[119,120,121,122],food:105,arrows:[{from:121,to:122}],
+  labels:[{p:119,t:'cola',pos:'bottom',dx:-8},{p:122,t:'cabeza',pos:'bottom',dx:12},{p:105,t:'nuevo alimento',pos:'top',color:'#ff7b7b',dx:4}]});
+put('c3',{cell:9.2,pad:P3,snake:[122,138,137,121],food:105,arrows:[{from:137,to:121}],
+  labels:[{p:122,t:'cola',pos:'bottom',dx:22,n:3},{p:121,t:'cabeza = antigua cola',pos:'top',dx:-12,n:3.2}]});
+put('e1',{cell:8.4,pad:{t:13,b:3,l:3,r:3},snake:[41,25,9],food:122,arrows:[{from:9,p2:[3+9*8.4+4.2,3]}],cross:[{xy:[3+9*8.4+4.2,11]}]});
+put('e2',{cell:8.4,pad:{t:13,b:3,l:3,r:3},snake:[120,121,122,106,105],food:2,arrows:[{from:105,to:121}],cross:[{p:121}]});
+put('e3',{cell:8.4,pad:{t:13,b:3,l:3,r:3},snake:[119,120,121],food:122,arrows:[{from:121,to:117}],cross:[{p:118}]});
+/* Decoración del encabezado: mini serpiente pixelada */
+(function(){const cs=13;let s=`<svg width="${8*cs}" height="${8*cs}" viewBox="0 0 ${8*cs} ${8*cs}">`;
+ for(let r=0;r<8;r++)for(let c=0;c<8;c++)s+=`<rect x="${c*cs+.5}" y="${r*cs+.5}" width="${cs-1}" height="${cs-1}" rx="1.5" fill="#1d3a2b"/>`;
+ [[6,1],[6,2],[6,3],[5,3],[4,3],[4,4],[4,5],[3,5],[2,5]].forEach(([r,c],i,a)=>s+=`<rect x="${c*cs+.5}" y="${r*cs+.5}" width="${cs-1}" height="${cs-1}" rx="1.5" fill="${i===a.length-1?'#b9ee5b':'#2fd14a'}"/>`);
+ s+=`<rect x="${5*cs+.5}" y="${0*cs+.5}" width="${cs-1}" height="${cs-1}" rx="1.5" fill="#ef3b3b"/></svg>`;document.getElementById('deco').innerHTML=s;})();
+</script>
+
+<!-- Mapa de memoria (Fig. 2) -->
+<template id="memTpl">
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 470 92" font-family="Segoe UI,Arial">
+  <g font-size="11">
+    <rect x="0" y="22" width="92" height="34" fill="#cfdac8"/><text x="46" y="37" text-anchor="middle" font-weight="700" fill="#17241c">Código y</text><text x="46" y="50" text-anchor="middle" font-weight="700" fill="#17241c">variables</text>
+    <rect x="94" y="22" width="96" height="34" fill="#2fd14a"/><text x="142" y="37" text-anchor="middle" font-weight="700" fill="#06210d">BodyStorage</text><text x="142" y="50" text-anchor="middle" fill="#06210d">256 palabras</text>
+    <rect x="192" y="22" width="96" height="34" fill="#ef3b3b"/><text x="240" y="37" text-anchor="middle" font-weight="700" fill="#fff">FoodSequence</text><text x="240" y="50" text-anchor="middle" fill="#fff">256 palabras</text>
+    <rect x="290" y="22" width="80" height="34" fill="#f3f7ef" stroke="#cfdac8" stroke-dasharray="3 2"/><text x="330" y="43" text-anchor="middle" fill="#56665b">libre</text>
+    <rect x="372" y="22" width="98" height="34" fill="#060a07"/><text x="421" y="37" text-anchor="middle" font-weight="700" fill="#b9ee5b">Display</text><text x="421" y="50" text-anchor="middle" fill="#fff">16 × 16</text>
+  </g>
+  <g font-size="10.5" font-family="Consolas,monospace" fill="#17241c" text-anchor="middle">
+    <text x="46" y="15">000–01AF</text><text x="142" y="15">01B0–02AF</text><text x="240" y="15">02B0–03AF</text><text x="330" y="15">03B0–0EFF</text><text x="421" y="15">0F00–0FFF</text>
+  </g>
+  <g font-size="10.5" fill="#56665b">
+    <text x="94" y="72">[0] = cola … [Length−1] = cabeza</text>
+    <text x="192" y="86">circular (FoodIndex 0–255): 122, 105, 106, 2, 3, …</text>
+    <text x="470" y="72" text-anchor="end">0F00 + posición</text>
+  </g>
+</svg>
+</template>
+<script>document.getElementById('figMem').appendChild(document.getElementById('memTpl').content.cloneNode(true));</script>
+
+<!-- Diagrama de flujo (Fig. 3) -->
+<template id="flowTpl">
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 560 790" font-family="Segoe UI,Arial" font-size="13">
+  <defs>
+    <marker id="fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#13271d"/></marker>
+    <marker id="fr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#c62828"/></marker>
+  </defs>
+  <style>
+    .bx{fill:#e8efe2;stroke:#13271d;stroke-width:1.6}
+    .st{fill:#13271d}
+    .dm{fill:#d9f7a6;stroke:#13271d;stroke-width:1.6}
+    .tm{fill:#ffe3e0;stroke:#c62828;stroke-width:1.6}
+    .ln{stroke:#13271d;stroke-width:1.7;fill:none;marker-end:url(#fa)}
+    .lr{stroke:#c62828;stroke-width:1.7;fill:none;marker-end:url(#fr)}
+    .t{text-anchor:middle;fill:#17241c}
+    .tb{text-anchor:middle;fill:#17241c;font-weight:700}
+    .tw{text-anchor:middle;fill:#fff}
+    .tl{fill:#56665b;font-size:12px;font-weight:700}
+    .mono{font-family:Consolas,monospace}
+  </style>
+  <!-- Inicio -->
+  <rect class="st" x="150" y="6" width="240" height="44" rx="22"/>
+  <text class="tw" x="270" y="24" font-weight="700" fill="#b9ee5b" style="fill:#b9ee5b">Main</text>
+  <text class="tw" x="270" y="41" font-size="12">InitializeSnake · PlaceFood · OUTPUT 0</text>
+  <path class="ln" d="M270 50V72"/>
+  <!-- ReadCommand -->
+  <rect class="bx" x="150" y="74" width="240" height="44" rx="6"/>
+  <text class="tb" x="270" y="92">TurnStart → ReadCommand</text>
+  <text class="t" x="270" y="109" font-size="12">INPUT dirección</text>
+  <path class="ln" d="M270 118V136"/>
+  <!-- valida -->
+  <polygon class="dm" points="270,138 380,172 270,206 160,172"/>
+  <text class="tb" x="270" y="168" font-size="12.5">¿1–4 y no es</text><text class="tb" x="270" y="184" font-size="12.5">giro de 180°?</text>
+  <path class="ln" d="M380 172H420V96H392"/>
+  <text class="tl" x="426" y="140">No: pide otra</text><text class="tl" x="426" y="155">(no se mueve)</text>
+  <text class="tl" x="278" y="222">Sí</text>
+  <path class="ln" d="M270 206V226"/>
+  <!-- CalculateNextHead -->
+  <rect class="bx" x="150" y="228" width="240" height="44" rx="6"/>
+  <text class="tb" x="270" y="246">CalculateNextHead</text>
+  <text class="t" x="270" y="263" font-size="12">fila, columna → nueva cabeza</text>
+  <path class="ln" d="M270 272V290"/>
+  <!-- pared -->
+  <polygon class="dm" points="270,292 380,324 270,356 160,324"/>
+  <text class="tb" x="270" y="328" font-size="12.5">¿Sale del tablero?</text>
+  <path class="lr" d="M380 324H408"/>
+  <text class="tl" x="384" y="316">Sí</text>
+  <text class="tl" x="278" y="372">No</text>
+  <path class="ln" d="M270 356V374"/>
+  <!-- AteFood -->
+  <rect class="bx" x="150" y="376" width="240" height="40" rx="6"/>
+  <text class="tb" x="270" y="393">CheckFood</text>
+  <text class="t mono" x="270" y="409" font-size="12">AteFood = (cabeza = alimento)</text>
+  <path class="ln" d="M270 416V434"/>
+  <!-- cuerpo -->
+  <polygon class="dm" points="270,436 380,474 270,512 160,474"/>
+  <text class="tb" x="270" y="466" font-size="12.5">CheckSelfCollision</text>
+  <text class="t" x="270" y="482" font-size="11.5">¿choca con el cuerpo?</text>
+  <path class="lr" d="M380 474H408"/>
+  <text class="tl" x="384" y="466">Sí</text>
+  <text class="tl" x="278" y="528">No</text>
+  <path class="ln" d="M270 512V532"/>
+  <!-- AteFood? -->
+  <polygon class="dm" points="270,534 360,564 270,594 180,564"/>
+  <text class="tb" x="270" y="569" font-size="13">¿AteFood?</text>
+  <!-- No: sin comer -->
+  <path class="ln" d="M180 564H75V612"/>
+  <text class="tl" x="150" y="556">No</text>
+  <rect class="bx" x="10" y="614" width="130" height="84" rx="6"/>
+  <text class="tb" x="75" y="634" font-size="12.5">MoveWithoutFood</text>
+  <text class="t" x="75" y="652" font-size="11.5">borra la cola,</text>
+  <text class="t" x="75" y="667" font-size="11.5">desplaza el cuerpo,</text>
+  <text class="t" x="75" y="682" font-size="11.5">pinta la cabeza</text>
+  <!-- Sí: come -->
+  <text class="tl" x="278" y="610">Sí</text>
+  <path class="ln" d="M270 594V612"/>
+  <rect class="bx" x="165" y="614" width="210" height="50" rx="6"/>
+  <text class="tb" x="270" y="633" font-size="12.5">MoveAfterEating</text>
+  <text class="t" x="270" y="650" font-size="11.5">crece · Score + 1 · OUTPUT Score</text>
+  <path class="ln" d="M270 664V680"/>
+  <polygon class="dm" points="270,682 350,706 270,730 190,706"/>
+  <text class="tb" x="270" y="711" font-size="12">¿Length = 256?</text>
+  <path class="lr" d="M350 706H408"/>
+  <text class="tl" x="356" y="698">Sí</text>
+  <text class="tl" x="278" y="744">No</text>
+  <path class="ln" d="M270 730V746"/>
+  <rect class="bx" x="165" y="748" width="210" height="36" rx="6"/>
+  <text class="tb" x="270" y="764" font-size="12">PlaceFood</text>
+  <text class="t" x="270" y="778" font-size="10.5">siguiente celda libre de FoodSequence</text>
+  <!-- retorno a TurnStart -->
+  <path d="M165 766H6V96" stroke="#13271d" stroke-width="1.7" fill="none"/>
+  <path class="ln" d="M75 698V720H6"/>
+  <path class="ln" d="M6 96H148"/>
+  <text class="tl" x="14" y="88">volver a TurnStart</text>
+  <!-- Terminales -->
+  <rect class="tm" x="410" y="300" width="124" height="48" rx="6"/>
+  <text class="tb" x="472" y="319" font-size="12.5">WallCollision</text><text class="t mono" x="472" y="337" font-size="12">GameState = 1</text>
+  <rect class="tm" x="410" y="450" width="124" height="48" rx="6"/>
+  <text class="tb" x="472" y="469" font-size="12.5">SelfCollision</text><text class="t mono" x="472" y="487" font-size="12">GameState = 2</text>
+  <rect class="tm" x="410" y="682" width="124" height="48" rx="6"/>
+  <text class="tb" x="472" y="701" font-size="12.5">BoardCompleted</text><text class="t mono" x="472" y="719" font-size="12">GameState = 3</text>
+  <path d="M534 324H552V706H534M534 474H552" stroke="#c62828" stroke-width="1.7" fill="none"/>
+  <path class="lr" d="M552 577H536"/>
+  <!-- FinishGame -->
+  <rect x="410" y="540" width="124" height="74" rx="8" fill="#13271d"/>
+  <text x="472" y="560" text-anchor="middle" font-weight="700" fill="#b9ee5b" font-size="13">FinishGame</text>
+  <text x="472" y="578" text-anchor="middle" fill="#fff" font-size="11.5">OUTPUT GameState</text>
+  <text x="472" y="593" text-anchor="middle" fill="#fff" font-size="11.5">OUTPUT Score</text>
+  <text x="472" y="608" text-anchor="middle" fill="#fff" font-size="11.5" font-weight="700">HALT</text>
+</svg>
+</template>
+<script>document.getElementById('figFlow').appendChild(document.getElementById('flowTpl').content.cloneNode(true));</script>
+<script>/* depuración: abrir con #dbg para medir desbordes */
+if(location.hash==='#dbg'){const o=[];document.querySelectorAll('header,main,footer,.col').forEach(e=>{const r=e.getBoundingClientRect();o.push(e.tagName+'.'+e.className+' top='+r.top.toFixed(0)+' h='+r.height.toFixed(0)+' scrollH='+e.scrollHeight+' lastChildBottom='+(e.lastElementChild?e.lastElementChild.getBoundingClientRect().bottom.toFixed(0):''))});document.body.setAttribute('data-dbg',o.join(' | '));}</script>
+</body>
+</html>

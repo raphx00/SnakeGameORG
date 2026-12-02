@@ -9,7 +9,7 @@
 /   BodyStorage[0..Length-1] contiene las posiciones de cola a cabeza.
 /   HeadPosition es siempre BodyStorage[Length-1].
 /   CurrentDirection: 1 arriba, 2 abajo, 3 izquierda, 4 derecha.
-/   1..4 solo cambian la direccion; 5 avanza una casilla.
+/   Cada entrada 1..4 fija la direccion y avanza una casilla (un turno).
 /   FoodPosition, Score y GameState guardan el alimento, puntaje y final.
 /   GameState: 1 pared, 2 cuerpo, 3 tablero completo.
 /   BodyStorage: 01B0..02AF; FoodSequence: 02B0..03AF.
@@ -45,7 +45,7 @@ Main,               Load InitialLength
                     Load Score
                     Output
 
-/ BUCLE: 1..4 cambian el rumbo y vuelven aqui; 5 retorna y mueve una casilla.
+/ BUCLE: cada turno lee una direccion valida (1..4) y mueve una casilla.
 TurnStart,          JnS ReadCommand
                     JnS CalculateNextHead
                     JnS CheckSelfCollision
@@ -130,8 +130,9 @@ DrawCell,           HEX 0000
                     StoreI DisplayPointer
                     JumpI DrawCell
 
-/ Lee comandos: 1 arriba, 2 abajo, 3 izquierda, 4 derecha y 5 avanzar.
-/ Los comandos 1..4 solo cambian rumbo. Si la longitud supera uno,
+/ Lee comandos: 1 arriba, 2 abajo, 3 izquierda, 4 derecha.
+/ Una direccion aceptada retorna y la serpiente avanza en ese turno.
+/ Cualquier otro valor se rechaza sin mover. Si la longitud supera uno,
 / tambien rechaza la direccion opuesta a la actual.
 / CAMBIO: para agregar comandos, extiende estas comparaciones.
 ReadCommand,        HEX 0000
@@ -155,8 +156,10 @@ TestDirectionLeft,  Load RequestedDirection
 TestDirectionRight, Load RequestedDirection
                     Subt DirectionRight
                     SkipCond 400
-                    Jump TestAdvance
+                    Jump RequestDirection
                     Jump DirectionIsValid
+/ TestAdvance ya no se usa (el 5 es invalido); se conserva para no mover
+/ las direcciones de memoria del resto del programa.
 TestAdvance,        Load RequestedDirection
                     Subt AdvanceCommand
                     SkipCond 400
@@ -201,8 +204,8 @@ CompareWithOpposite, Load RequestedDirection
                     Jump RequestDirection
 AcceptDirection,    Load RequestedDirection
                     Store CurrentDirection
-/ Volver al bucle hace que cambiar direccion no mueva la cabeza.
-                    Jump TurnStart
+/ Retorna de ReadCommand: el turno continua y la serpiente avanza.
+                    JumpI ReadCommand
 
 / Calcula fila/columna desde HeadPosition, calcula la siguiente celda y
 / detecta si contiene comida (AteFood queda en 0 o 1).
@@ -497,7 +500,7 @@ Three,              DEC 3
 Sixteen,            DEC 16
 Fifteen,            DEC 15
 BoardCells,         DEC 256
-/ Valor de la tecla para avanzar exactamente una celda.
+/ Antiguo comando de avance; ya no se usa (se conserva por las direcciones).
 AdvanceCommand,     DEC 5
 DirectionUp,        DEC 1
 DirectionDown,      DEC 2

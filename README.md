@@ -10,7 +10,7 @@ El tablero usa memoria de display 0F00..0FFF, con posiciones fila * 16 + columna
 
 La serpiente empieza con tres segmentos en (7,7), (7,8) y (7,9), de cola a cabeza, y direccion derecha. `BodyStorage` conserva el cuerpo y `HeadPosition` la posicion de la cabeza. El primer alimento aparece delante de la cabeza en (7,10); los siguientes se calculan automaticamente.
 
-Los comandos son `1` arriba, `2` abajo, `3` izquierda y `4` derecha: solo cambian la direccion y no mueven la serpiente. El comando `5` avanza la cabeza una celda en la direccion actual. La comida aparece al iniciar y, cada vez que se come, el programa coloca otra automaticamente; no hay que presionar una tecla para generarla. Al detenerse el programa, los dos ultimos valores de salida son GameState y el puntaje final: 1 significa pared, 2 cuerpo propio y 3 tablero completo.
+Los comandos son `1` arriba, `2` abajo, `3` izquierda y `4` derecha. Cada turno se ingresa una direccion y la serpiente avanza una celda en esa direccion. Cualquier otro valor (por ejemplo `5` o `9`) se rechaza y se pide otro sin mover la serpiente; tambien se rechaza el giro de 180 grados cuando la serpiente tiene mas de una celda. La comida aparece al iniciar y, cada vez que se come, el programa coloca otra automaticamente; no hay que presionar una tecla para generarla. Al detenerse el programa, los dos ultimos valores de salida son GameState y el puntaje final: 1 significa pared, 2 cuerpo propio y 3 tablero completo.
 
 ## Pruebas manuales
 
@@ -19,45 +19,39 @@ Antes de cada prueba, vuelve a ensamblar y ejecutar para empezar una partida nue
 1. Comandos invalidos y direcciones. Ingresa estos valores, uno por solicitud:
    ```text
    9
+   5
    2
-   5
    3
-   5
    1
-   5
    4
-   5
    ```
-   El `9` se rechaza y MARIE.js vuelve a pedir un valor. Las direcciones cambian el rumbo; cada `5` avanza una casilla.
-2. Movimiento sin comer. Ingresa `2` y luego `5`. La serpiente baja desde `(7,9)` hasta `(8,9)` y la longitud permanece en 3.
-3. Comer y generar comida automaticamente. Ingresa `5`. La cabeza llega al primer alimento en `(7,10)`, el puntaje pasa a 1 y la longitud pasa a 4. El programa coloca automaticamente el siguiente alimento libre de la tabla.
-4. Choque con la pared superior. Después de reiniciar, ingresa `1` y luego `5` ocho veces:
+   El `9` y el `5` se rechazan y MARIE.js vuelve a pedir un valor sin mover la serpiente. Cada direccion valida avanza una casilla: abajo, izquierda, arriba y derecha. El cuerpo termina en `136, 120, 121` (cola a cabeza).
+2. Movimiento sin comer. Ingresa `2`. La serpiente baja desde `(7,9)` hasta `(8,9)` y la longitud permanece en 3.
+3. Comer y generar comida automaticamente. Ingresa `4`. La cabeza llega al primer alimento en `(7,10)`, el puntaje pasa a 1 y la longitud pasa a 4. El programa coloca automaticamente el siguiente alimento libre de la tabla.
+4. Choque con la pared superior. Después de reiniciar, ingresa `1` ocho veces:
    ```text
    1
-   5
-   5
-   5
-   5
-   5
-   5
-   5
-   5
+   1
+   1
+   1
+   1
+   1
+   1
+   1
    ```
-   Los avances llevan la cabeza hasta la fila superior y el ultimo intento intenta salir del tablero. El juego termina con estado `1` y con el puntaje obtenido antes del choque.
+   Los siete primeros avances llevan la cabeza hasta la fila superior y el ultimo intento intenta salir del tablero. El juego termina con estado `1` y con el puntaje obtenido antes del choque.
 5. Choque con el cuerpo. Ingresa estos valores, uno por solicitud:
    ```text
-   5
+   4
    1
-   5
    3
-   5
    2
-   5
    ```
    Primero se come la comida inicial y la serpiente crece. Luego sube, gira a la izquierda y baja hacia una celda del cuerpo. El juego termina con estado `2` y el puntaje correspondiente a las comidas obtenidas.
-6. Giro de 180 grados rechazado: ingresa `3`, luego `4` y luego `5`. Al inicio la serpiente va a la derecha, por lo que `3` (izquierda) se rechaza y MARIE.js vuelve a pedir un valor; `4` conserva el rumbo y `5` avanza.
+6. Giro de 180 grados rechazado: ingresa `3` y luego `4`. Al inicio la serpiente va a la derecha, por lo que `3` (izquierda) se rechaza y MARIE.js vuelve a pedir un valor sin moverla; `4` avanza a la derecha.
+7. Entrar en la celda que libera la cola. Ingresa `4`, `2`, `3` y `1`. Tras comer, el cuerpo es `121, 122, 138, 137` (cola a cabeza); al subir, la cabeza entra en `121`, la celda que la cola libera en ese mismo movimiento. Es valido: el juego continua y el cuerpo queda `122, 138, 137, 121`.
 
-En las pruebas 1, 2, 3 y 6, el juego no termina despues de esos comandos: comprueba el tablero y el puntaje, y detiene la ejecucion con **Stop**. En las pruebas de pared y cuerpo, el programa se detiene por si solo y muestra al final el estado y el puntaje.
+En las pruebas 1, 2, 3, 6 y 7, el juego no termina despues de esos comandos: comprueba el tablero y el puntaje, y detiene la ejecucion con **Stop**. En las pruebas de pared y cuerpo, el programa se detiene por si solo y muestra al final el estado y el puntaje.
 
 ## Generar la tabla de comida para MARIE
 

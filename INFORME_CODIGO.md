@@ -88,7 +88,7 @@ La comida se pinta automáticamente al comenzar y, después de comer, `MoveAfter
 
 La rutina `ClearDisplay` y sus variables siguen definidas, pero `Main` no la llama. Se conservan junto con `DisplayLayoutPad` para mantener las direcciones fijas de las zonas de datos sin ejecutar el bucle de limpieza.
 
-Después entra en `TurnStart`, el bucle principal. `ReadCommand` espera comandos: `1` arriba, `2` abajo, `3` izquierda y `4` derecha cambian la dirección; no mueven el cuerpo. El comando `5` avanza una casilla en la dirección actual. Cada avance sigue este orden:
+Después entra en `TurnStart`, el bucle principal. `ReadCommand` espera comandos: `1` arriba, `2` abajo, `3` izquierda y `4` derecha. Cada dirección válida fija el rumbo y avanza una casilla en ese mismo turno. Cada avance sigue este orden:
 
 ```text
 esperar comandos hasta recibir 5
@@ -162,13 +162,12 @@ El usuario puede escribir uno de estos comandos:
 | 2 | Abajo |
 | 3 | Izquierda |
 | 4 | Derecha |
-| 5 | Avanzar una casilla en la dirección actual |
 
-Los comandos `1`–`4` solo cambian `CurrentDirection`; `AcceptDirection` vuelve a `TurnStart` para esperar otro comando, sin llamar a las rutinas de movimiento. El `5` retorna desde `ReadCommand` y permite que el flujo calcule y realice exactamente un avance. Así se elimina el movimiento automático.
+Cada comando `1`–`4` válido actualiza `CurrentDirection` y `AcceptDirection` retorna desde `ReadCommand` (`JumpI ReadCommand`), así que en ese mismo turno el flujo calcula y realiza exactamente un avance. Cualquier otro valor (incluido `5`) vuelve a `RequestDirection` sin mover la serpiente. `TestAdvance` y `AdvanceCommand` quedan en el código sin usarse, solo para no desplazar las direcciones de memoria.
 
 ### Validación de comandos
 
-Las etiquetas `TestDirectionDown`, `TestDirectionLeft` y `TestDirectionRight` encadenan comparaciones. Si no coincide con ninguna dirección, `TestAdvance` comprueba si el comando es `5`; cualquier otro valor se rechaza y se vuelve a pedir entrada.
+Las etiquetas `TestDirectionDown`, `TestDirectionLeft` y `TestDirectionRight` encadenan comparaciones. Si no coincide con ninguna dirección, `TestDirectionRight` salta a `RequestDirection`: el valor se rechaza y se vuelve a pedir entrada sin mover la serpiente.
 
 Por ejemplo, al comparar contra arriba:
 
@@ -319,7 +318,7 @@ Las constantes declaran valores que no cambian durante la ejecución.
 | Grupo | Nombres | Finalidad |
 |---|---|---|
 | Números base | `Zero`, `One`, `Two`, `Three`, `Sixteen`, `Fifteen`, `BoardCells` | Evitan literales repetidos y permiten cálculos. |
-| Dirección y avance | `DirectionUp`, `DirectionDown`, `DirectionLeft`, `DirectionRight`, `AdvanceCommand` | Códigos 1–4 para cambiar rumbo y 5 para avanzar. |
+| Dirección y avance | `DirectionUp`, `DirectionDown`, `DirectionLeft`, `DirectionRight`, `AdvanceCommand` | Códigos 1–4: cada uno fija el rumbo y avanza una casilla. `AdvanceCommand` (5) ya no se usa. |
 | Estado inicial | `InitialLength`, `InitialTail`, `InitialMiddle`, `InitialHead` | Describen el estado de partida. |
 | Colores y bases | `BackgroundColor`, `SnakeColor`, `FoodColor`, `DisplayBase`, `BodyBase`, `FoodSequenceBase` | Configuran pantalla y zonas de memoria. |
 
@@ -347,21 +346,21 @@ La tabla ocupa 256 palabras desde `02B0` hasta `03AF` y contiene cada posicion d
 
 ## 17. Ejemplo de un turno inicial
 
-Al comenzar, `CurrentDirection` ya es derecha. Si se introduce `5`:
+Al comenzar, `CurrentDirection` ya es derecha. Si se introduce `4`:
 
-1. `ReadCommand` reconoce `5` como avance y retorna.
+1. `ReadCommand` acepta `4` (derecha) y retorna.
 2. `CalculateNextHead` calcula la posición 122, una casilla a la derecha.
 3. `CheckFood` detecta que la comida está en la posición 122.
 4. `MoveAfterEating` agrega la cabeza, incrementa longitud y puntaje, y llama a `PlaceFood`.
 5. `PlaceFood` escoge la siguiente celda libre; no se presiona una tecla para generarla.
-6. El programa vuelve a esperar un comando. Para cambiar el rumbo se introduce `1`–`4`; para volver a avanzar se introduce `5`.
+6. El programa vuelve a esperar un comando. Cada nuevo `1`–`4` gira (si no es 180°) y avanza una casilla.
 
 ## 18. Cómo ejecutar y observar el programa
 
 1. Abrir `Snake.mas` en [MARIE.js](https://marie.js.org/).
 2. Ensamblar y ejecutar.
 3. Abrir la pestaña **Display** para observar el tablero.
-4. Al pedirse una entrada, escribir `1` (arriba), `2` (abajo), `3` (izquierda) o `4` (derecha) para cambiar el rumbo; escribir `5` para avanzar una casilla.
+4. Al pedirse una entrada, escribir `1` (arriba), `2` (abajo), `3` (izquierda) o `4` (derecha); la serpiente avanza una casilla en esa dirección.
 5. La comida aparece automáticamente al iniciar y se reemplaza automáticamente al comerla. No se introduce ningún comando para la comida.
 6. Consultar las salidas numéricas para ver el puntaje y, al final, el estado de cierre. Las secuencias de pruebas manuales y sus resultados esperados están en `README.md`.
 
@@ -373,7 +372,7 @@ El programa resuelve Snake con cuatro ideas simples y consistentes:
 
 1. Cada coordenada del tablero se reduce a un unico numero de 0 a 255.
 2. El cuerpo se guarda de cola a cabeza en `BodyStorage`; el movimiento normal desplaza el arreglo.
-3. El usuario cambia el rumbo con `1`–`4` y avanza una casilla con `5`; no hay movimiento automatico.
+3. Cada turno el usuario ingresa `1`–`4` y la serpiente avanza una casilla en esa dirección; no hay movimiento automatico.
 4. Al comer, la serpiente crece y la siguiente comida se coloca automaticamente.
 5. La pantalla es otro bloque de memoria y se actualiza escribiendo un color en `0F00 + posicion`.
 

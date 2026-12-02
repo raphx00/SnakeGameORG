@@ -55,7 +55,7 @@ En las pruebas 1, 2, 3, 6 y 7, el juego no termina despues de esos comandos: com
 
 ## Generar la tabla de comida para MARIE
 
-Ejecuta `py -3 scripts\generar_comida.py` para crear `scripts\comida.txt` con las 256 posiciones en formato `DEC`. El archivo empieza con la posicion 122 (la comida inicial, delante de la cabeza) y contiene cada celda una vez. Copia sus valores para reemplazar las 256 instrucciones `DEC` de `FoodSequence` al final de `Snake.mas`, conservando la etiqueta `FoodSequence`.
+Ejecuta `py -3 scripts\generar_comida.py` para crear `scripts\comida.txt` con las 256 posiciones en formato `DEC`. El archivo empieza con las posiciones fijas 122, 105, 106 y 2 (122 es la comida inicial, delante de la cabeza; las pruebas dependen de las primeras comidas), sigue con las otras 252 celdas mezcladas al azar con la semilla 2026, y contiene cada celda una vez. La tabla actual de `Snake.mas` es exactamente esa salida. Copia sus valores para reemplazar las 256 instrucciones `DEC` de `FoodSequence` al final de `Snake.mas`, conservando la etiqueta `FoodSequence`.
 
 `py -3 scripts\generar_numeros.py` crea una lista de 50 candidatos como ejemplo; no la pegues sola en `FoodSequence`, porque el juego recorre 256 posiciones.
 

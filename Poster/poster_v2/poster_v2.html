@@ -161,7 +161,7 @@
     </div>
     <div class="bul" style="margin-top:2px">
       <svg viewBox="0 0 28 28"><rect x="2" y="3" width="24" height="22" rx="4" fill="#13271d"/><path d="M7 10l4 4-4 4" stroke="#b9ee5b" stroke-width="2.4" fill="none"/><path d="M13 19h8" stroke="#b9ee5b" stroke-width="2.4"/></svg>
-      <p><code>FoodSequence</code> (256 celdas, cada una una vez, empieza en 122) es una tabla fija para que las pruebas sean reproducibles; <b>scripts Python</b> (<code>generar_comida.py</code>) generan secuencias alternativas en formato MARIE. La lógica del juego está 100 % en MARIE.</p>
+      <p><code>FoodSequence</code> (256 celdas, cada una una vez, empieza en 122) se genera con el <b>script Python</b> <code>generar_comida.py</code> (semilla fija): las 4 primeras comidas son fijas para las pruebas y el resto se mezcla al azar. La lógica del juego está 100 % en MARIE.</p>
     </div>
   </section>
 
@@ -343,7 +343,7 @@ put('e3',{cell:8.4,pad:{t:13,b:3,l:3,r:3},snake:[119,120,121],food:122,arrows:[{
   </g>
   <g font-size="10.5" fill="#56665b">
     <text x="94" y="72">[0] = cola … [Length−1] = cabeza</text>
-    <text x="192" y="86">circular (FoodIndex 0–255): 122, 105, 106, 2, 3, …</text>
+    <text x="192" y="86">circular (FoodIndex 0–255): 122, 105, 106, 2, 214, …</text>
     <text x="470" y="72" text-anchor="end">0F00 + posición</text>
   </g>
 </svg>

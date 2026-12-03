@@ -10,7 +10,7 @@ Proyecto final de **Organización de Computadores** (CMP 3004), Universidad San 
 |---|---|
 | Programa en MARIE | [`Snake.mas`](Snake.mas) |
 | Script de apoyo | [`scripts/generar_comida.py`](scripts/generar_comida.py) y su salida [`scripts/comida.txt`](scripts/comida.txt) |
-| Póster | [`Poster/Poster_Snake_MARIE_v5.pdf`](Poster/Poster_Snake_MARIE_v5.pdf) (fuente: [`Poster/poster_v2/poster_v2.html`](Poster/poster_v2/poster_v2.html)) |
+| Póster | [`Poster/Poster_Snake_MARIE.pdf`](Poster/Poster_Snake_MARIE.pdf) |
 | Explicación del código | [`INFORME_CODIGO.md`](INFORME_CODIGO.md) |
 
 ## Cómo ejecutar

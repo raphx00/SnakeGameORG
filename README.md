@@ -8,14 +8,14 @@ Proyecto final de **Organización de Computadores** (CMP 3004), Universidad San 
 
 | Entregable | Archivo |
 |---|---|
-| Programa en MARIE | [`Snake.mas`](Snake.mas) |
+| Programa en MARIE | [`Código Snake/Snake.mas`](<Código Snake/Snake.mas>) |
 | Script de apoyo | [`scripts/generar_comida.py`](scripts/generar_comida.py) y su salida [`scripts/comida.txt`](scripts/comida.txt) |
 | Póster | [`Poster/Poster_Snake_MARIE.pdf`](Poster/Poster_Snake_MARIE.pdf) |
 | Explicación del código | [`INFORME_CODIGO.md`](INFORME_CODIGO.md) |
 
 ## Cómo ejecutar
 
-Abre [`Snake.mas`](Snake.mas) en [MARIE.js](https://marie.js.org/), ensambla y ejecuta. Consulta la pestaña **Display** para ver el tablero de 16 × 16.
+Abre [`Código Snake/Snake.mas`](<Código Snake/Snake.mas>) en [MARIE.js](https://marie.js.org/), ensambla y ejecuta. Consulta la pestaña **Display** para ver el tablero de 16 × 16.
 
 El tablero usa la memoria de display `0F00..0FFF`, con posiciones `fila × 16 + columna`.
 

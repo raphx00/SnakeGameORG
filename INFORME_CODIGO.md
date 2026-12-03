@@ -385,7 +385,7 @@ Al comenzar, `CurrentDirection` ya es derecha. Si se introduce `4`:
 
 ## 18. Cómo ejecutar y observar el programa
 
-1. Abrir `Snake.mas` en [MARIE.js](https://marie.js.org/).
+1. Abrir `Código Snake/Snake.mas` en [MARIE.js](https://marie.js.org/).
 2. Ensamblar y ejecutar.
 3. Abrir la pestaña **Display** para observar el tablero.
 4. Al pedirse una entrada, escribir `1` (arriba), `2` (abajo), `3` (izquierda) o `4` (derecha); la serpiente avanza una casilla en esa dirección.

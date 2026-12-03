@@ -8,7 +8,7 @@ El tablero usa memoria de display 0F00..0FFF, con posiciones fila * 16 + columna
 - 03E0: serpiente verde.
 - 7C00: alimento rojo.
 
-La serpiente empieza con tres segmentos en (7,7), (7,8) y (7,9), de cola a cabeza (tabla `InitialBody`), y direccion derecha. `BodyStorage` conserva el cuerpo y `HeadPosition` la posicion de la cabeza. El primer alimento aparece delante de la cabeza en (7,10); los siguientes se calculan automaticamente.
+La serpiente empieza con tres segmentos en (7,7), (7,8) y (7,9), de cola a cabeza (tabla `InitialBody`), y direccion derecha. `BodyStorage` conserva el cuerpo y `HeadPosition` la posicion de la cabeza. El primer alimento aparece delante de la cabeza en (7,10). Los siguientes se toman en orden de la tabla `FoodSequence`: primero 105, 106 y 2, y despues posiciones mezcladas al azar por `scripts\generar_comida.py`. Si una posicion esta ocupada por la serpiente, se salta a la siguiente.
 
 Los comandos son `1` arriba, `2` abajo, `3` izquierda y `4` derecha. Cada turno se ingresa una direccion y la serpiente avanza una celda en esa direccion. Cualquier otro valor (por ejemplo `5` o `9`) se rechaza y se pide otro sin mover la serpiente; tambien se rechaza el giro de 180 grados cuando la serpiente tiene mas de una celda. La comida aparece al iniciar y, cada vez que se come, el programa coloca otra automaticamente; no hay que presionar una tecla para generarla. Al detenerse el programa, los dos ultimos valores de salida son GameState y el puntaje final: 1 significa pared, 2 cuerpo propio y 3 tablero completo.
 
@@ -27,7 +27,7 @@ Antes de cada prueba, vuelve a ensamblar y ejecutar para empezar una partida nue
    ```
    El `9` y el `5` se rechazan y MARIE.js vuelve a pedir un valor sin mover la serpiente. Cada direccion valida avanza una casilla: abajo, izquierda, arriba y derecha. El cuerpo termina en `136, 120, 121` (cola a cabeza).
 2. Movimiento sin comer. Ingresa `2`. La serpiente baja desde `(7,9)` hasta `(8,9)` y la longitud permanece en 3.
-3. Comer y generar comida automaticamente. Ingresa `4`. La cabeza llega al primer alimento en `(7,10)`, el puntaje pasa a 1 y la longitud pasa a 4. El programa coloca automaticamente el siguiente alimento libre de la tabla.
+3. Comer y generar comida automaticamente. Ingresa `4`. La cabeza llega al primer alimento en `(7,10)`, el puntaje pasa a 1 y la longitud pasa a 4. El programa coloca automaticamente el siguiente alimento libre de la tabla, en `105` = `(6,9)`.
 4. Choque con la pared superior. Después de reiniciar, ingresa `1` ocho veces:
    ```text
    1

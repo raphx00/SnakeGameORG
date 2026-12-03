@@ -72,7 +72,7 @@ Al moverse sin comer, el programa desplaza los segmentos una posicion hacia la c
 
 ### Secuencia de alimento
 
-`FoodSequence` ocupa 256 palabras (con el código actual, desde `029F`; `FoodSequenceBase` usa `ADR FoodSequence`) y contiene cada posicion del tablero una vez. `FoodIndex` elige el candidato; `PlaceFood` avanza por la lista circular hasta encontrar una celda libre. La tabla generada comienza en la posicion 122, delante de la cabeza inicial.
+`FoodSequence` ocupa 256 palabras (con el código actual, desde `029F`; `FoodSequenceBase` usa `ADR FoodSequence`) y contiene cada posicion del tablero una vez. `FoodIndex` elige el candidato; `PlaceFood` avanza por la lista circular hasta encontrar una celda libre. La tabla la genera `scripts\generar_comida.py` (ver la seccion de datos al final): empieza con 122, delante de la cabeza inicial, luego 105, 106 y 2, y el resto son posiciones mezcladas al azar con una semilla fija.
 
 La comida se pinta automáticamente al comenzar y, después de comer, `MoveAfterEating` llama a `PlaceFood` para colocar la siguiente. No se necesita un comando para generar comida.
 
@@ -108,7 +108,7 @@ Una colisión no vuelve al bucle: las rutinas de detección saltan a `FinishGame
 
 ## 5. Direcciones de las tablas (`ADR`)
 
-El programa accede a sus dos tablas grandes mediante punteros: `BodyBase` para `BodyStorage` e `InitialBodyBase`/`FoodSequenceBase` para las tablas de valores iniciales y de comida. Los tres punteros se declaran con `ADR`:
+El programa accede a sus tres tablas mediante punteros: `InitialBodyBase` para `InitialBody`, `BodyBase` para `BodyStorage` y `FoodSequenceBase` para `FoodSequence`. Los tres punteros se declaran con `ADR`:
 
 ```text
 InitialBodyBase,    ADR InitialBody
@@ -380,7 +380,7 @@ Al comenzar, `CurrentDirection` ya es derecha. Si se introduce `4`:
 2. `CalculateNextHead` calcula la posición 122, una casilla a la derecha.
 3. `CheckFood` detecta que la comida está en la posición 122.
 4. `MoveAfterEating` agrega la cabeza, incrementa longitud y puntaje, y llama a `PlaceFood`.
-5. `PlaceFood` escoge la siguiente celda libre; no se presiona una tecla para generarla.
+5. `PlaceFood` escoge la siguiente celda libre de la tabla (105); no se presiona una tecla para generarla.
 6. El programa vuelve a esperar un comando. Cada nuevo `1`–`4` gira (si no es 180°) y avanza una casilla.
 
 ## 18. Cómo ejecutar y observar el programa
@@ -392,7 +392,7 @@ Al comenzar, `CurrentDirection` ya es derecha. Si se introduce `4`:
 5. La comida aparece automáticamente al iniciar y se reemplaza automáticamente al comerla. No se introduce ningún comando para la comida.
 6. Consultar las salidas numéricas para ver el puntaje y, al final, el estado de cierre. Las secuencias de pruebas manuales y sus resultados esperados están en `README.md`.
 
-`README.md` incluye secuencias manuales para verificar comandos inválidos, cambio de dirección, avance manual, crecimiento y colocación automática de comida, y choque con paredes.
+`README.md` incluye siete secuencias manuales para verificar comandos inválidos y las cuatro direcciones, movimiento sin comer, crecimiento y colocación automática de comida, choque con la pared, choque con el cuerpo, rechazo del giro de 180° y entrada en la celda que libera la cola.
 
 ## 19. Idea central del diseño
 

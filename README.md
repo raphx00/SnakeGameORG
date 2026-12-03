@@ -1,63 +1,53 @@
 # Snake para MARIE.js
 
-Abre [Snake.mas](Snake.mas) en [MARIE.js](https://marie.js.org/), ensambla y ejecuta. Consulta la pestana **Display** para ver el tablero de 16 x 16.
+Proyecto final de **Organización de Computadores** (CMP 3004), Universidad San Francisco de Quito.
 
-El tablero usa memoria de display 0F00..0FFF, con posiciones fila * 16 + columna.
+**Integrantes:** Pablo Galarza, Raphaela Cañadas y Vanessa Almagro.
 
-- 0000: fondo negro.
-- 03E0: serpiente verde.
-- 7C00: alimento rojo.
+## Entregables
 
-La serpiente empieza con tres segmentos en (7,7), (7,8) y (7,9), de cola a cabeza (tabla `InitialBody`), y direccion derecha. `BodyStorage` conserva el cuerpo y `HeadPosition` la posicion de la cabeza. El primer alimento aparece delante de la cabeza en (7,10). Los siguientes se toman en orden de la tabla `FoodSequence`: primero 105, 106 y 2, y despues posiciones mezcladas al azar por `scripts\generar_comida.py`. Si una posicion esta ocupada por la serpiente, se salta a la siguiente.
+| Entregable | Archivo |
+|---|---|
+| Programa en MARIE | [`Snake.mas`](Snake.mas) |
+| Script de apoyo | [`scripts/generar_comida.py`](scripts/generar_comida.py) y su salida [`scripts/comida.txt`](scripts/comida.txt) |
+| Póster | [`Poster/Poster_Snake_MARIE_v5.pdf`](Poster/Poster_Snake_MARIE_v5.pdf) (fuente: [`Poster/poster_v2/poster_v2.html`](Poster/poster_v2/poster_v2.html)) |
+| Explicación del código | [`INFORME_CODIGO.md`](INFORME_CODIGO.md) |
 
-Los comandos son `1` arriba, `2` abajo, `3` izquierda y `4` derecha. Cada turno se ingresa una direccion y la serpiente avanza una celda en esa direccion. Cualquier otro valor (por ejemplo `5` o `9`) se rechaza y se pide otro sin mover la serpiente; tambien se rechaza el giro de 180 grados cuando la serpiente tiene mas de una celda. La comida aparece al iniciar y, cada vez que se come, el programa coloca otra automaticamente; no hay que presionar una tecla para generarla. Al detenerse el programa, los dos ultimos valores de salida son GameState y el puntaje final: 1 significa pared, 2 cuerpo propio y 3 tablero completo.
+## Cómo ejecutar
+
+Abre [`Snake.mas`](Snake.mas) en [MARIE.js](https://marie.js.org/), ensambla y ejecuta. Consulta la pestaña **Display** para ver el tablero de 16 × 16.
+
+El tablero usa la memoria de display `0F00..0FFF`, con posiciones `fila × 16 + columna`.
+
+- `0000`: fondo negro.
+- `03E0`: serpiente verde.
+- `7C00`: alimento rojo.
+
+La serpiente empieza con tres segmentos en (7,7), (7,8) y (7,9), de cola a cabeza (tabla `InitialBody`), y dirección derecha. `BodyStorage` conserva el cuerpo y `HeadPosition` la posición de la cabeza. El primer alimento aparece delante de la cabeza en (7,10). Los siguientes se toman en orden de la tabla `FoodSequence`: primero 105, 106 y 2, y después posiciones mezcladas al azar por `scripts/generar_comida.py`. Si una posición está ocupada por la serpiente, se salta a la siguiente.
+
+Los comandos son `1` arriba, `2` abajo, `3` izquierda y `4` derecha. En cada turno se ingresa una dirección y la serpiente avanza una celda en esa dirección. Cualquier otro valor (por ejemplo `5` o `9`) se rechaza y se pide otro sin mover la serpiente; también se rechaza el giro de 180 grados cuando la serpiente tiene más de una celda. La comida aparece al iniciar y, cada vez que se come, el programa coloca otra automáticamente.
+
+El puntaje se muestra con `OUTPUT` al inicio y después de cada comida. Al terminar, los dos últimos valores de salida son `GameState` y el puntaje final: `1` significa pared, `2` cuerpo propio y `3` tablero completo. Después el programa ejecuta `Halt`.
 
 ## Pruebas manuales
 
-Antes de cada prueba, vuelve a ensamblar y ejecutar para empezar una partida nueva. Cada vez que MARIE.js pida un valor, escribe **un solo numero** y confirma con Enter o el boton de aceptar. No escribas las comas ni pegues toda la secuencia de una vez: ingresa los numeros de arriba hacia abajo, uno por cada solicitud. La salida `0` que puede aparecer al inicio es el puntaje inicial, no es un comando que debas ingresar.
+Antes de cada prueba, vuelve a ensamblar y ejecutar para empezar una partida nueva (el display no se limpia solo). Cada vez que MARIE.js pida un valor, escribe **un solo número** y confirma con Enter. No escribas las comas ni pegues toda la secuencia: ingresa los números de arriba hacia abajo, uno por solicitud. La salida `0` del inicio es el puntaje inicial, no un comando.
 
-1. Comandos invalidos y direcciones. Ingresa estos valores, uno por solicitud:
-   ```text
-   9
-   5
-   2
-   3
-   1
-   4
-   ```
-   El `9` y el `5` se rechazan y MARIE.js vuelve a pedir un valor sin mover la serpiente. Cada direccion valida avanza una casilla: abajo, izquierda, arriba y derecha. El cuerpo termina en `136, 120, 121` (cola a cabeza).
-2. Movimiento sin comer. Ingresa `2`. La serpiente baja desde `(7,9)` hasta `(8,9)` y la longitud permanece en 3.
-3. Comer y generar comida automaticamente. Ingresa `4`. La cabeza llega al primer alimento en `(7,10)`, el puntaje pasa a 1 y la longitud pasa a 4. El programa coloca automaticamente el siguiente alimento libre de la tabla, en `105` = `(6,9)`.
-4. Choque con la pared superior. Después de reiniciar, ingresa `1` ocho veces:
-   ```text
-   1
-   1
-   1
-   1
-   1
-   1
-   1
-   1
-   ```
-   Los siete primeros avances llevan la cabeza hasta la fila superior y el ultimo intento intenta salir del tablero. El juego termina con estado `1` y con el puntaje obtenido antes del choque.
-5. Choque con el cuerpo. Ingresa estos valores, uno por solicitud:
-   ```text
-   4
-   1
-   3
-   2
-   ```
-   Primero se come la comida inicial y la serpiente crece. Luego sube, gira a la izquierda y baja hacia una celda del cuerpo. El juego termina con estado `2` y el puntaje correspondiente a las comidas obtenidas.
-6. Giro de 180 grados rechazado: ingresa `3` y luego `4`. Al inicio la serpiente va a la derecha, por lo que `3` (izquierda) se rechaza y MARIE.js vuelve a pedir un valor sin moverla; `4` avanza a la derecha.
-7. Entrar en la celda que libera la cola. Ingresa `4`, `2`, `3` y `1`. Tras comer, el cuerpo es `121, 122, 138, 137` (cola a cabeza); al subir, la cabeza entra en `121`, la celda que la cola libera en ese mismo movimiento. Es valido: el juego continua y el cuerpo queda `122, 138, 137, 121`.
+1. **Comandos inválidos y direcciones.** Ingresa `9`, `5`, `2`, `3`, `1`, `4`. El `9` y el `5` se rechazan sin mover la serpiente. Cada dirección válida avanza una casilla: abajo, izquierda, arriba y derecha. El cuerpo termina en `136, 120, 121` (cola a cabeza).
+2. **Movimiento sin comer.** Ingresa `2`. La serpiente baja de `(7,9)` a `(8,9)` y la longitud sigue en 3.
+3. **Comer y crecer.** Ingresa `4`. La cabeza llega al alimento en `(7,10)`, el puntaje pasa a 1 y la longitud a 4. El siguiente alimento aparece en `105` = `(6,9)`.
+4. **Choque con la pared.** Ingresa `1` ocho veces. Los siete primeros avances llevan la cabeza a la fila superior y el octavo intenta salir del tablero. El juego termina con estado `1` y puntaje `0`.
+5. **Choque con el cuerpo.** Ingresa `4`, `1`, `3`, `2`. La serpiente come dos veces y luego baja hacia una celda de su cuerpo. El juego termina con estado `2` y puntaje `2`.
+6. **Giro de 180° rechazado.** Ingresa `3` y luego `4`. Como la serpiente va a la derecha, `3` (izquierda) se rechaza sin moverla; `4` avanza.
+7. **Celda que libera la cola.** Ingresa `4`, `2`, `3`, `1`. Antes del último paso el cuerpo es `121, 122, 138, 137`; la cabeza entra en `121`, la celda que la cola libera en ese mismo movimiento. Es válido: el juego continúa con `122, 138, 137, 121`.
 
-En las pruebas 1, 2, 3, 6 y 7, el juego no termina despues de esos comandos: comprueba el tablero y el puntaje, y detiene la ejecucion con **Stop**. En las pruebas de pared y cuerpo, el programa se detiene por si solo y muestra al final el estado y el puntaje.
+En las pruebas 1, 2, 3, 6 y 7 el juego no termina: revisa el tablero y el puntaje, y detén la ejecución con **Stop**. En las pruebas 4 y 5 el programa se detiene solo.
 
-## Generar la tabla de comida para MARIE
+## Script de la tabla de comida
 
-Ejecuta `py -3 scripts\generar_comida.py` para crear `scripts\comida.txt` con las 256 posiciones en formato `DEC`. El archivo empieza con las posiciones fijas 122, 105, 106 y 2 (122 es la comida inicial, delante de la cabeza; las pruebas dependen de las primeras comidas), sigue con las otras 252 celdas mezcladas al azar con la semilla 2026, y contiene cada celda una vez. La tabla actual de `Snake.mas` es exactamente esa salida. Copia sus valores para reemplazar las 256 instrucciones `DEC` de `FoodSequence` al final de `Snake.mas`, conservando la etiqueta `FoodSequence`.
+`py -3 scripts\generar_comida.py` crea `scripts/comida.txt` con las 256 posiciones del tablero en formato `DEC`, cada una una sola vez. Las cuatro primeras son fijas (122, 105, 106 y 2): 122 queda delante de la cabeza inicial y las demás mantienen los resultados de las pruebas. Las otras 252 se mezclan al azar con la semilla 2026, así que el resultado siempre es el mismo. La tabla `FoodSequence` de `Snake.mas` es exactamente esa salida; para cambiarla, reemplaza las 256 instrucciones `DEC` conservando la etiqueta `FoodSequence`.
 
-`py -3 scripts\generar_numeros.py` crea una lista de 50 candidatos como ejemplo; no la pegues sola en `FoodSequence`, porque el juego recorre 256 posiciones.
+El script solo prepara datos: toda la lógica del juego (movimiento, colisiones, crecimiento, puntaje y display) está en MARIE.
 
 ## Cambiar la serpiente inicial
 
@@ -73,12 +63,10 @@ InitialBody,        DEC 117
                     DEC 121
 ```
 
-No hay que modificar `InitializeSnake`: copia `Length` valores de la tabla y toma el ultimo como cabeza. Las posiciones deben ser contiguas, la cabeza debe quedar a la derecha porque la direccion inicial es derecha, y la serpiente no debe tapar la primera comida (`122`).
+No hay que modificar `InitializeSnake`: copia `Length` valores de la tabla y toma el último como cabeza. Las posiciones deben ser contiguas, la cabeza debe quedar a la derecha porque la dirección inicial es derecha, y la serpiente no debe tapar la primera comida (`122`).
 
-## Direcciones de memoria y `ADR`
+## Direcciones de memoria
 
-Los punteros a las tablas se declaran con la directiva `ADR`, que guarda la direccion de una etiqueta: `BodyBase` es `ADR BodyStorage`, `FoodSequenceBase` es `ADR FoodSequence` e `InitialBodyBase` es `ADR InitialBody`. El ensamblador calcula esas direcciones, asi que se pueden agregar o quitar instrucciones sin recalcular nada.
+Los punteros a las tablas usan la directiva `ADR`, que guarda la dirección de una etiqueta: `BodyBase` es `ADR BodyStorage`, `FoodSequenceBase` es `ADR FoodSequence` e `InitialBodyBase` es `ADR InitialBody`. El ensamblador calcula esas direcciones, así que se pueden agregar o quitar instrucciones sin recalcular nada.
 
-Antes eran constantes fijas (`HEX 01B0` y `HEX 02B0`). Cuando se quito `ClearDisplay`, los datos se desplazaron 21 palabras y `FoodSequenceBase` seguia apuntando a `02B0`, por lo que la primera comida aparecia en la fila 1, columna 4 en vez de en `122`. MARIE.js solo acepta un `ORG` al inicio del archivo, asi que tampoco se podian fijar las tablas con `ORG 01B0` y `ORG 02B0`. Por eso se mantenia codigo sin usar como relleno. Con `ADR` ese relleno se elimino: `ClearDisplay` y sus variables, `DisplayLayoutPad`, `TestAdvance` y `AdvanceCommand`.
-
-Con el codigo actual, `BodyStorage` esta en `019F..029E` y `FoodSequence` en `029F..039E`. Al ensamblar se puede comprobar en la tabla de simbolos que `BodyBase` y `FoodSequenceBase` contienen esas direcciones. El display no se limpia al arrancar, asi que ensambla de nuevo para empezar una partida limpia.
+Con el código actual, `BodyStorage` está en `019F..029E` y `FoodSequence` en `029F..039E`. Se puede comprobar en la tabla de símbolos de MARIE.js después de ensamblar.

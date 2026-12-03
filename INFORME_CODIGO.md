@@ -370,7 +370,7 @@ El cuerpo utiliza 256 palabras. En cada turno solo las primeras `Length` posicio
 
 ### `FoodSequence` (256 valores)
 
-La tabla ocupa 256 palabras y contiene cada posicion del tablero una vez. `py -3 scripts\generar_comida.py` crea `scripts\comida.txt` con las 256 instrucciones `DEC`; copia los valores para reemplazar las instrucciones de la tabla, conservando la etiqueta `FoodSequence`. Las cuatro primeras posiciones son fijas (122, 105, 106 y 2): 122 hace que la comida aparezca delante de la cabeza inicial y las demas mantienen los resultados de las pruebas. Las otras 252 se mezclan al azar con la semilla 2026, asi que el resultado se puede repetir. La tabla actual de `Snake.mas` es exactamente esa salida. `py -3 scripts\generar_numeros.py` genera solo 50 valores y no reemplaza directamente esta tabla.
+La tabla ocupa 256 palabras y contiene cada posicion del tablero una vez. `py -3 scripts\generar_comida.py` crea `scripts\comida.txt` con las 256 instrucciones `DEC`; copia los valores para reemplazar las instrucciones de la tabla, conservando la etiqueta `FoodSequence`. Las cuatro primeras posiciones son fijas (122, 105, 106 y 2): 122 hace que la comida aparezca delante de la cabeza inicial y las demas mantienen los resultados de las pruebas. Las otras 252 se mezclan al azar con la semilla 2026, asi que el resultado se puede repetir. La tabla actual de `Snake.mas` es exactamente esa salida.
 
 ## 17. Ejemplo de un turno inicial
 

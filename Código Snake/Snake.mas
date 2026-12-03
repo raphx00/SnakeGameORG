@@ -2,7 +2,7 @@
 / Ensamblar y ejecutar en https://marie.js.org/; abrir la pestana Display.
 / 
 / CONVENCION DEL DISPLAY (memoria 0F00..0FFF):
-/   0000 = fondo negro, 03E0 = serpiente verde, 7C00 = alimento rojo.
+/   0000 = fondo negro, 03E0 = serpiente verde, 7C00 = alimento rojo, 4210 = obstaculo gris.
 / Una posicion es fila*16 + columna, con filas y columnas entre 0 y 15.
 / 
 / REPRESENTACION EN MEMORIA:
@@ -11,28 +11,19 @@
 /   CurrentDirection: 1 arriba, 2 abajo, 3 izquierda, 4 derecha.
 /   Cada entrada 1..4 fija la direccion y avanza una casilla (un turno).
 /   FoodPosition, Score y GameState guardan el alimento, puntaje y final.
-/   GameState: 1 pared, 2 cuerpo, 3 tablero completo.
+/   GameState: 1 pared/obstaculo, 2 cuerpo, 3 tablero completo.
 /   BodyStorage y FoodSequence no tienen direccion fija: BodyBase y
 /   FoodSequenceBase usan ADR, asi que el ensamblador calcula su direccion.
 / El flujo de salida es: puntaje inicial, puntaje tras cada comida,
 / y al final GameState seguido del puntaje final. Halt identifica el fin.
 / 
 / Estado inicial: longitud 3 en (7,7), (7,8), (7,9), dirigida a la
-/ derecha; el primer alimento esta en (7,10), posicion 122.
+/ derecha; el primer alimento esta en (7,10), posicion 122;
+/ obstaculo fijo en (7,12), posicion 124.
 /
-/ GUIA RAPIDA PARA CAMBIOS:
-/   Controles             -> ReadCommand / TestDirection... / AcceptDirection.
-/   Movimiento de cabeza -> CalculateNextHead y las rutinas Move...
-/   Bordes tipo Pac-Man  -> cuatro saltos a WallCollision en CalculateNextHead.
-/   Choque con el cuerpo -> CheckSelfCollision y SelfCollision.
-/   Comida en primos     -> PlaceFood y FoodSequence.
-/   Tamano del tablero   -> Sixteen, Fifteen, BoardCells y las bases de memoria.
-
 ORG 000
 
 Main,               Load InitialLength
-/ INICIO: para cambiar la serpiente inicial, edita InitialLength y la tabla
-/ InitialBody (una DEC por segmento, de cola a cabeza).
                     Store Length
                     Load DirectionRight
                     Store CurrentDirection
@@ -43,6 +34,12 @@ Main,               Load InitialLength
                     JnS InitializeSnake
 / Primera comida al iniciar; PlaceFood se llama otra vez despues de comer.
                     JnS PlaceFood
+/ Obstaculo fijo: se dibuja en su celda al iniciar el juego.
+                    Load ObstacleCell
+                    Store DrawPosition
+                    Load ObstacleColor
+                    Store DrawColor
+                    JnS DrawCell
                     Load Score
                     Output
 
@@ -61,7 +58,6 @@ GrowAfterEating,    JnS MoveAfterEating
 
 / Copia la tabla InitialBody a BodyStorage (Length segmentos, de cola a
 / cabeza) y luego los dibuja. El ultimo valor copiado queda en HeadPosition.
-/ No hay que modificar esta rutina al cambiar la serpiente inicial.
 InitializeSnake,    HEX 0000
                     Load InitialBodyBase
                     Store InitialReadPointer
@@ -122,7 +118,6 @@ DrawCell,           HEX 0000
 / Una direccion aceptada retorna y la serpiente avanza en ese turno.
 / Cualquier otro valor se rechaza sin mover. Si la longitud supera uno,
 / tambien rechaza la direccion opuesta a la actual.
-/ CAMBIO: para agregar comandos, extiende estas comparaciones.
 ReadCommand,        HEX 0000
 RequestDirection,   Input
                     Store RequestedDirection
@@ -189,11 +184,7 @@ AcceptDirection,    Load RequestedDirection
                     JumpI ReadCommand
 
 / Calcula fila/columna desde HeadPosition, calcula la siguiente celda y
-/ detecta si contiene comida (AteFood queda en 0 o 1).
-/ CAMBIO PAC-MAN: sustituye cada salto a WallCollision por una posicion del
-/ borde opuesto, manteniendo fila/columna: arriba=240+columna, abajo=columna,
-/ izquierda=fila*16+15, derecha=fila*16. Cambia los cuatro chequeos aqui;
-/ no basta con editar WallCollision, porque la posicion se calcula aqui.
+/ detecta si contiene obstaculo o comida (AteFood queda en 0 o 1).
 CalculateNextHead,  HEX 0000
                     Load HeadPosition
                     Store PositionRemainder
@@ -219,8 +210,6 @@ HeadRowKnown,       Load PositionRemainder
                     Load HeadRow
                     SkipCond 400
                     Jump MoveUp
-/ CAMBIO BORDE SUPERIOR: actualmente termina la partida. Para wrap-around,
-/ la nueva cabeza debe quedar en fila 15, misma columna (240 + HeadColumn).
                     Jump WallCollision
 MoveUp,             Load HeadPosition
                     Subt Sixteen
@@ -235,7 +224,6 @@ TryMoveDown,        Load CurrentDirection
                     Subt Fifteen
                     SkipCond 400
                     Jump MoveDown
-/ CAMBIO BORDE INFERIOR: para wrap-around, la nueva posicion es HeadColumn.
                     Jump WallCollision
 MoveDown,           Load HeadPosition
                     Add Sixteen
@@ -249,7 +237,6 @@ TryMoveLeft,        Load CurrentDirection
                     Load HeadColumn
                     SkipCond 400
                     Jump MoveLeft
-/ CAMBIO BORDE IZQUIERDO: para wrap-around, usa la misma fila, columna 15.
                     Jump WallCollision
 MoveLeft,           Load HeadPosition
                     Subt One
@@ -260,15 +247,18 @@ TryMoveRight,       Load HeadColumn
                     Subt Fifteen
                     SkipCond 400
                     Jump MoveRight
-/ CAMBIO BORDE DERECHO: para wrap-around, usa la misma fila, columna 0.
                     Jump WallCollision
 MoveRight,          Load HeadPosition
                     Add One
                     Store NewHeadPosition
 
-/ La nueva celda es comida solo si coincide con FoodPosition.
-/ Esta bandera decide si se mueve la cola o si la serpiente crece.
+/ Obstaculo fijo: chocar con esta celda termina la partida.
 CheckFood,          Load NewHeadPosition
+                    Subt ObstacleCell
+                    SkipCond 400
+                    Jump CheckFoodCell
+                    Jump WallCollision
+CheckFoodCell,      Load NewHeadPosition
                     Subt FoodPosition
                     SkipCond 400
                     Jump NoFoodEaten
@@ -281,9 +271,6 @@ NoFoodEaten,        Load Zero
 
 / Busca NewHeadPosition en el cuerpo. Si no se come, empieza desde
 / BodyStorage[1]: la cola BodyStorage[0] se liberara en este turno.
-/ CAMBIO: el salto a SelfCollision decide el choque fatal. Para evitar morir,
-/ reemplaza esa respuesta por la regla deseada (por ejemplo, rebotar) y
-/ actualiza posicion/direccion para mantener valido el cuerpo.
 CheckSelfCollision, HEX 0000
                     Load BodyBase
                     Store ScanPointer
@@ -317,7 +304,7 @@ NextBodySegment,    Load ScanPointer
                     Jump ScanBodyForCollision
 
 / Movimiento normal: borra la cola, desplaza los segmentos y pinta cabeza.
-/ El tamaño no cambia.
+/ La longitud permanece constante.
 MoveWithoutFood,    HEX 0000
                     Load BodyBase
                     Store ShiftDestination
@@ -402,18 +389,20 @@ PutNextFood,        JnS PlaceFood
                     JumpI MoveAfterEating
 
 / Recorre FoodSequence circularmente hasta hallar una celda que no
-/ pertenezca al cuerpo. La secuencia contiene las 256 posiciones.
-/ CAMBIO COMIDA PRIMA: comprueba que FoodPosition sea primo antes de
-/ revisar el cuerpo; si no es primo, avanza a otro candidato. Tambien
-/ detecta si ya reviso toda la lista para evitar un ciclo infinito cuando
-/ todas las celdas permitidas estan ocupadas.
+/ sea el obstaculo ni pertenezca al cuerpo. La secuencia contiene las 256 posiciones.
 PlaceFood,          HEX 0000
 ReadFoodCandidate,  Load FoodSequenceBase
                     Add FoodIndex
                     Store FoodPointer
                     LoadI FoodPointer
                     Store FoodPosition
-                    Load BodyBase
+/ Obstaculo fijo: se omite esta celda al buscar la comida.
+                    Load FoodPosition
+                    Subt ObstacleCell
+                    SkipCond 400
+                    Jump CheckFoodAgainstBody
+                    Jump FoodCellOccupied
+CheckFoodAgainstBody, Load BodyBase
                     Store ScanPointer
                     Load Length
                     Store ScanCount
@@ -438,7 +427,6 @@ FoodCellOccupied,   Load FoodIndex
                     Add One
                     Store FoodIndex
                     Load FoodIndex
-/ Este wrap tambien debe ajustarse si FoodSequence deja de tener 256 entradas.
                     Subt BoardCells
                     SkipCond 400
                     Jump ReadFoodCandidate
@@ -452,9 +440,7 @@ PaintFood,          Load FoodPosition
                     JnS DrawCell
                     JumpI PlaceFood
 
-/ Resultados actuales: 1 pared, 2 cuerpo y 3 tablero completo.
-/ Para hacer un borde no fatal, cambia los cuatro chequeos en
-/ CalculateNextHead; no basta con quitar esta salida terminal.
+/ Resultados actuales: 1 pared/obstaculo, 2 cuerpo y 3 tablero completo.
 WallCollision,      Load One
                     Store GameState
                     Jump FinishGame
@@ -470,10 +456,7 @@ FinishGame,         Load GameState
                     Halt
 
 / CONSTANTES Y VARIABLES:
-/ Ajustes habituales: colores (BackgroundColor/SnakeColor/FoodColor),
-/ direccion inicial en Main, y longitud/posiciones iniciales.
 / Geometria: Sixteen=16, Fifteen=15, BoardCells=256 y bases de memoria.
-/ Si cambia el tamano, revisa tambien calculos de borde y direcciones del display.
 Zero,               DEC 0
 One,                DEC 1
 Two,                DEC 2
@@ -493,11 +476,12 @@ InitialBody,        DEC 119
                     DEC 120
                     DEC 121
 BackgroundColor,    HEX 0000
+/ Obstaculo fijo: ubicado en la celda 124 y dibujado en gris.
+ObstacleCell,       DEC 124
+ObstacleColor,      HEX 4210
 SnakeColor,         HEX 03E0
 FoodColor,          HEX 7C00
 DisplayBase,        HEX 0F00
-/ ADR guarda la direccion de la etiqueta: los punteros se ajustan solos
-/ aunque se agreguen o quiten instrucciones antes de las tablas.
 BodyBase,           ADR BodyStorage
 FoodSequenceBase,   ADR FoodSequence
 

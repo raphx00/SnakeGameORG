@@ -22,12 +22,17 @@ El tablero usa la memoria de display `0F00..0FFF`, con posiciones `fila × 16 + 
 - `0000`: fondo negro.
 - `03E0`: serpiente verde.
 - `7C00`: alimento rojo.
+- `4210`: obstáculo gris.
 
 La serpiente empieza con tres segmentos en (7,7), (7,8) y (7,9), de cola a cabeza (tabla `InitialBody`), y dirección derecha. `BodyStorage` conserva el cuerpo y `HeadPosition` la posición de la cabeza. El primer alimento aparece delante de la cabeza en (7,10). Los siguientes se toman en orden de la tabla `FoodSequence`: primero 105, 106 y 2, y después posiciones mezcladas al azar por `scripts/generar_comida.py`. Si una posición está ocupada por la serpiente, se salta a la siguiente.
 
 Los comandos son `1` arriba, `2` abajo, `3` izquierda y `4` derecha. En cada turno se ingresa una dirección y la serpiente avanza una celda en esa dirección. Cualquier otro valor (por ejemplo `5` o `9`) se rechaza y se pide otro sin mover la serpiente; también se rechaza el giro de 180 grados cuando la serpiente tiene más de una celda. La comida aparece al iniciar y, cada vez que se come, el programa coloca otra automáticamente.
 
-El puntaje se muestra con `OUTPUT` al inicio y después de cada comida. Al terminar, los dos últimos valores de salida son `GameState` y el puntaje final: `1` significa pared, `2` cuerpo propio y `3` tablero completo. Después el programa ejecuta `Halt`.
+Hay un **obstáculo fijo** en (7,12), posición `124` (constante `ObstacleCell`), que se dibuja en gris al iniciar. Si la cabeza entra en esa celda, la partida termina igual que al chocar con la pared. `PlaceFood` salta esa celda, así que nunca aparece comida sobre el obstáculo.
+
+Cada comida suma 1 punto, excepto el **alimento especial**: cada tercera comida (3.ª, 6.ª, 9.ª…) suma 3 puntos. La variable `FoodCounter` cuenta las comidas y vuelve a 0 al llegar a 3. Con cualquier comida, normal o especial, la serpiente crece una sola celda.
+
+El puntaje se muestra con `OUTPUT` al inicio y después de cada comida. Al terminar, los dos últimos valores de salida son `GameState` y el puntaje final: `1` significa pared u obstáculo, `2` cuerpo propio y `3` tablero completo. Después el programa ejecuta `Halt`.
 
 ## Pruebas manuales
 
@@ -40,8 +45,10 @@ Antes de cada prueba, vuelve a ensamblar y ejecutar para empezar una partida nue
 5. **Choque con el cuerpo.** Ingresa `4`, `1`, `3`, `2`. La serpiente come dos veces y luego baja hacia una celda de su cuerpo. El juego termina con estado `2` y puntaje `2`.
 6. **Giro de 180° rechazado.** Ingresa `3` y luego `4`. Como la serpiente va a la derecha, `3` (izquierda) se rechaza sin moverla; `4` avanza.
 7. **Celda que libera la cola.** Ingresa `4`, `2`, `3`, `1`. Antes del último paso el cuerpo es `121, 122, 138, 137`; la cabeza entra en `121`, la celda que la cola libera en ese mismo movimiento. Es válido: el juego continúa con `122, 138, 137, 121`.
+8. **Alimento especial.** Ingresa `4`, `1`, `3`, luego `1` seis veces y `3` siete veces. La serpiente come en `122`, `105` y `2` (la `106` está bajo el cuerpo y se salta). Las salidas son `0, 1, 2, 5`: la tercera comida suma 3 puntos. La serpiente termina con 6 celdas, una más por cada comida.
+9. **Choque con el obstáculo.** Ingresa `4`, `4`, `4`. La serpiente come en `122` y luego entra en el obstáculo `124`. El juego termina con estado `1` y puntaje `1`.
 
-En las pruebas 1, 2, 3, 6 y 7 el juego no termina: revisa el tablero y el puntaje, y detén la ejecución con **Stop**. En las pruebas 4 y 5 el programa se detiene solo.
+En las pruebas 1, 2, 3, 6, 7 y 8 el juego no termina: revisa el tablero y el puntaje, y detén la ejecución con **Stop**. En las pruebas 4, 5 y 9 el programa se detiene solo.
 
 ## Script de la tabla de comida
 
@@ -69,4 +76,4 @@ No hay que modificar `InitializeSnake`: copia `Length` valores de la tabla y tom
 
 Los punteros a las tablas usan la directiva `ADR`, que guarda la dirección de una etiqueta: `BodyBase` es `ADR BodyStorage`, `FoodSequenceBase` es `ADR FoodSequence` e `InitialBodyBase` es `ADR InitialBody`. El ensamblador calcula esas direcciones, así que se pueden agregar o quitar instrucciones sin recalcular nada.
 
-Con el código actual, `BodyStorage` está en `019F..029E` y `FoodSequence` en `029F..039E`. Se puede comprobar en la tabla de símbolos de MARIE.js después de ensamblar.
+Con el código actual, `BodyStorage` está en `01BE..02BD` y `FoodSequence` en `02BE..03BD`. Se puede comprobar en la tabla de símbolos de MARIE.js después de ensamblar.

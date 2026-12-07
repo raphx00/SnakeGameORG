@@ -12,6 +12,9 @@
 /   Cada entrada 1..4 fija la direccion y avanza una casilla (un turno).
 /   FoodPosition, Score y GameState guardan el alimento, puntaje y final.
 /   GameState: 1 pared/obstaculo, 2 cuerpo, 3 tablero completo.
+/   FoodCounter cuenta las comidas de 0 a 3: cada tercera comida
+/   (3a, 6a, 9a...) es especial y suma 3 puntos en vez de 1; la
+/   serpiente crece igual una sola celda.
 /   BodyStorage y FoodSequence no tienen direccion fija: BodyBase y
 /   FoodSequenceBase usan ADR, asi que el ensamblador calcula su direccion.
 / El flujo de salida es: puntaje inicial, puntaje tras cada comida,
@@ -31,6 +34,7 @@ Main,               Load InitialLength
                     Store Score
                     Store GameState
                     Store FoodIndex
+                    Store FoodCounter
                     JnS InitializeSnake
 / Primera comida al iniciar; PlaceFood se llama otra vez despues de comer.
                     JnS PlaceFood
@@ -366,9 +370,22 @@ MoveAfterEating,    HEX 0000
                     Load SnakeColor
                     Store DrawColor
                     JnS DrawCell
+/ Alimento especial: cada tercera comida suma 3 puntos (crece igual, 1 celda).
+                    Load FoodCounter
+                    Add One
+                    Store FoodCounter
+                    Subt Three
+                    SkipCond 400        / si FoodCounter = 3, saltar el Jump
+                    Jump NormalFoodScore
+                    Store FoodCounter   / AC = 0: reinicia el contador
                     Load Score
+                    Add Three
+                    Store Score
+                    Jump ScoreUpdated
+NormalFoodScore,    Load Score
                     Add One
                     Store Score
+ScoreUpdated,       Load Score
                     Output
                     Load Length
                     Subt BoardCells
@@ -503,6 +520,7 @@ FoodIndex,          DEC 0
 Score,              DEC 0
 GameState,          DEC 0
 AteFood,            DEC 0
+FoodCounter,        DEC 0
 PositionRemainder,  DEC 0
 HeadRow,            DEC 0
 HeadColumn,         DEC 0
